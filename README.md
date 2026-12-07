@@ -37,7 +37,7 @@ Services, orders, payments, reports, and database persistence are outside the cu
 
 ## Today's Accomplishments
 
-- Focused the application on the dashboard and customer management; other modules are hidden from navigation for now.
+- Focused the application on the dashboard and customer management, other modules are hidden from navigation for now.
 - Updated the dashboard with a customer-focused welcome message and an **Open Customers** quick action.
 - The customer screen displays sample records and supports adding, searching, updating, and deleting customers. Changes are temporary and are lost when the application closes.
 - Verified that the Java GUI sources compile successfully.
