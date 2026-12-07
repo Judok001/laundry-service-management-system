@@ -115,6 +115,16 @@ laundry-service-management-system/
 | **Ompad** | Functionality | `model/`, `service/`, `exception/` |
 | **Pogoy** | ERD / Documents | ERD, project documentation, AI declaration form |
 
+### Ompad's Current Functionality Task
+
+Start with customer management only. Services, orders, payments, reports, and database storage are later work.
+
+- Keep the dashboard's job simple: its navigation and **Open Customers** action should open the customer screen.
+- Put customer data and rules in a `Customer` model and a small `CustomerManager`; keep button listeners in `CustomerPanel` calling those methods.
+- Support adding, updating, deleting, and searching customers. Require a name, contact number, and address; keep customer IDs unique.
+- Test valid and empty input, updating and deleting the selected customer, and searching by name or contact number.
+- Use in-memory data for now. Customer records do not need to persist after the app closes in this phase.
+
 ---
 
 ## 🤝 Contributor Guide
