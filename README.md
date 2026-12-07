@@ -48,6 +48,7 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 - [x] GitHub repository created for the project
 - [x] Created a separate `dashboard-ui` branch for the GUI/Dashboard work
 - [x] Main laundry dashboard UI (Java Swing) added in the `gui` package and committed to the `dashboard-ui` branch
+- [x] Renamed `dashboard-ui` to `main`, made `main` the default branch, and removed the old branch after confirming the dashboard work was on `main`
 
 ### Remaining
 **UI (`gui`)**
