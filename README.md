@@ -1,20 +1,17 @@
 # Laundry Service Management System
 
-A Java Swing desktop application for managing laundry shop operations: customers, services, orders, payments, and reports. Built as the final project for **CS/IT OOPROG21** (Java Object-Oriented Programming).
+A Java Swing desktop application for laundry shop operations, currently focused on the main dashboard and customer management. Built as the final project for **CS/IT OOPROG21** (Java Object-Oriented Programming).
 
 ---
 
 ## About the System
 
-Small laundry shops often track orders on paper, which leads to lost claim slips, wrong charges, and no record of daily sales. This system replaces that with a simple desktop app where staff can:
+The project is being developed in stages. The current version provides a dashboard and a customer screen where staff can:
 
-- Register customers and manage laundry service types and rates
-- Create laundry orders and compute charges automatically (weight x rate, with an optional rush fee)
-- Track each order through its workflow: **Received -> Washing -> Ready for Pickup -> Released**
-- Record payments, compute change, and generate customer receipts
-- View daily service summaries and pending order reports
+- View sample customer records
+- Add, search, update, and delete customer records
 
-**Intended users:** laundry shop staff/cashiers and the shop owner/manager.
+Customer records currently exist only while the application is open; they are not saved to a database yet.
 
 ---
 
@@ -24,75 +21,43 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 |------|------------|
 | Language | Java 17+ |
 | GUI | Java Swing |
-| Database | MySQL (via XAMPP) with JDBC |
+| Database | Planned: MySQL via XAMPP and JDBC |
 | Version control | Git and GitHub |
 
 ---
 
-## Target System Features
+## Current Features
 
-1. **Customer Management**: add, view, search, update, delete (blocked if the customer has orders)
-2. **Service Management**: add, view, update rates, delete (blocked if the service is used in an order)
-3. **Order Management**: create orders, search/filter by status, advance status in valid order only, cancel (only while Received)
-4. **Payment**: validate amount, compute change, mark as paid (an order cannot be Released unless paid)
-5. **Receipts**: generate a text receipt for each order
-6. **Reports**: daily service summary and pending orders list
-7. **Validation and error handling**: empty fields, invalid numbers, duplicates, invalid status changes, using try-catch and custom exceptions
-8. **Data persistence**: records saved in MySQL and kept after the app is closed
+- Dashboard with navigation to the customer screen
+- Customer table with sample records and add, search, update, and delete actions
+
+Services, orders, payments, reports, and database persistence are outside the current scope and may be added later.
 
 ---
 
-## Progress
+## Today's Accomplishments
 
-### Done (December 7, 2026)
-- [x] GitHub repository created for the project
-- [x] Created a separate `dashboard-ui` branch for the GUI/Dashboard work
-- [x] Main laundry dashboard UI (Java Swing) added in the `gui` package and committed to the `dashboard-ui` branch
-- [x] Renamed `dashboard-ui` to `main`, made `main` the default branch, and removed the old branch after confirming the dashboard work was on `main`
+- Focused the application on the dashboard and customer management; other modules are hidden from navigation for now.
+- Updated the dashboard with a customer-focused welcome message and an **Open Customers** quick action.
+- The customer screen displays sample records and supports adding, searching, updating, and deleting customers. Changes are temporary and are lost when the application closes.
+- Verified that the Java GUI sources compile successfully.
 
-### Remaining
-**UI (`gui`)**
-- [ ] Finish remaining panels: Customers, Services, Orders, Payments, Reports
-- [ ] Connect button actions to logic methods
+## Next Steps
 
-**Model (`model`)**
-- [ ] `Customer`, `ServiceType`, `LaundryOrder`, `Payment`, `OrderStatus`
-
-**Logic (`service`, `exception`)**
-- [ ] `OrderManager` (ArrayList handling, charge computation, status workflow, validation)
-- [ ] Custom exceptions: `InvalidInputException`, `InvalidStatusChangeException`, `DuplicateRecordException`
-
-**Database (`dao`)**
-- [ ] `schema.sql` (database `laundry_db`, tables, sample data)
-- [ ] `DBConnection` and DAO classes (INSERT, SELECT, UPDATE, DELETE using PreparedStatement)
-- [ ] Test that records persist after reopening the app
-
-**Documentation**
-- [ ] Project documentation (title page, description, objectives, features, class descriptions, screenshots, sample report, member contributions)
-- [ ] AI Usage Declaration Form, rubric, and evaluation sheet
+- [ ] Save customer records so they persist after the application closes
+- [ ] Consider adding services, orders, payments, and reports after the current scope is complete
 
 ---
 
-## Planned Project Structure
+## Current UI
 
-```
-laundry/
-  model/       Customer, ServiceType, LaundryOrder, Payment, OrderStatus
-  dao/         DBConnection, CustomerDAO, ServiceTypeDAO, OrderDAO, PaymentDAO
-  service/     OrderManager
-  exception/   InvalidInputException, InvalidStatusChangeException, DuplicateRecordException
-  gui/         MainDashboard, CustomerPanel, ServicePanel, OrderPanel, PaymentPanel, ReportPanel
-  Main.java
-```
+The dashboard currently opens `MainDashboard` and `CustomerPanel`, styled with `UIStyle`. Other panel source files remain in the repository for possible later use, but they are not linked in the current navigation.
 
 ---
 
-## How to Run (once the database is ready)
+## How to Run
 
-1. Start **Apache** and **MySQL** in XAMPP.
-2. Open phpMyAdmin and import `schema.sql`.
-3. Add the MySQL Connector/J `.jar` to the project libraries.
-4. Run `Main.java`.
+Open the project in an IDE and run `gui/MainDashboard.java`. The current version uses sample customer records and does not require a database.
 
 ---
 
@@ -110,7 +75,3 @@ laundry/
 
 - **Course:** CS/IT OOPROG21
 - **Presentation dates:** December 11, 14, and 16, 2026
-
-
-
-I want u to add in acomplishment that we add also a branch GUI for Dashboard

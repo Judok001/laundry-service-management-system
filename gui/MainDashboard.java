@@ -38,13 +38,10 @@ public class MainDashboard extends JFrame {
 
     private static final String DASHBOARD = "Dashboard";
     private static final String CUSTOMERS = "Customers";
-    private static final String SERVICES = "Services";
-    private static final String ORDERS = "Orders";
-    private static final String PAYMENTS = "Payments";
-    private static final String REPORTS = "Reports";
 
     private final CardLayout cardLayout;
     private final JPanel cardPanel;
+    private final CustomerPanel customerPanel;
     private final JButton[] navigationButtons;
     private final String[] cardNames;
 
@@ -70,20 +67,13 @@ public class MainDashboard extends JFrame {
         cardPanel = new JPanel(cardLayout);
         cardNames = new String[] {
             DASHBOARD,
-            CUSTOMERS,
-            SERVICES,
-            ORDERS,
-            PAYMENTS,
-            REPORTS
+            CUSTOMERS
         };
         navigationButtons = new JButton[cardNames.length];
 
+        customerPanel = new CustomerPanel();
         cardPanel.add(createDashboardPanel(), DASHBOARD);
-        cardPanel.add(new CustomerPanel(), CUSTOMERS);
-        cardPanel.add(new ServicePanel(), SERVICES);
-        cardPanel.add(new OrderPanel(), ORDERS);
-        cardPanel.add(new PaymentPanel(), PAYMENTS);
-        cardPanel.add(new ReportPanel(), REPORTS);
+        cardPanel.add(customerPanel, CUSTOMERS);
 
         setLayout(new BorderLayout());
         add(createSidebar(), BorderLayout.WEST);
@@ -175,72 +165,33 @@ public class MainDashboard extends JFrame {
 
         JPanel heading = new JPanel(new BorderLayout(0, 8));
         heading.setOpaque(false);
-        heading.add(UIStyle.createTitleLabel("Welcome to Laundry Service"), BorderLayout.NORTH);
-        JLabel subtitle = UIStyle.createLabel("Manage customers, services, orders, and payments in one place.");
+        heading.add(UIStyle.createTitleLabel("Laundry Service Dashboard"), BorderLayout.NORTH);
+        JLabel subtitle = UIStyle.createLabel("Manage customer information in one place.");
         subtitle.setForeground(UIStyle.MUTED_TEXT);
         heading.add(subtitle, BorderLayout.CENTER);
         dashboard.add(heading, BorderLayout.NORTH);
 
-        JPanel center = new JPanel(new BorderLayout(0, 26));
+        JPanel center = new JPanel(new BorderLayout());
         center.setOpaque(false);
-        JPanel summaryCards = new JPanel(new GridLayout(1, 4, 16, 16));
-        summaryCards.setOpaque(false);
-        summaryCards.add(createSummaryCard("Total Orders Today", "24"));
-        summaryCards.add(createSummaryCard("Pending Orders", "8"));
-        summaryCards.add(createSummaryCard("Ready for Pickup", "5"));
-        summaryCards.add(createSummaryCard("Today's Sales", "$1,240"));
-        center.add(summaryCards, BorderLayout.NORTH);
-
         JPanel quickActions = new JPanel(new BorderLayout(0, 12));
         quickActions.setOpaque(false);
-        JLabel quickTitle = UIStyle.createLabel("Quick actions");
+        JLabel quickTitle = UIStyle.createLabel("Customer management");
         quickTitle.setFont(UIStyle.BOLD_FONT);
         quickActions.add(quickTitle, BorderLayout.NORTH);
-        JPanel quickButtons = new JPanel(new GridLayout(1, 2, 14, 0));
+        JPanel quickButtons = new JPanel(new GridLayout(1, 1));
         quickButtons.setOpaque(false);
-        JButton newOrderButton = UIStyle.createPrimaryButton("New Order");
-        newOrderButton.addActionListener(new ActionListener() {
+        JButton customersButton = UIStyle.createPrimaryButton("Open Customers");
+        customersButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent event) {
-                showCard(ORDERS);
+                showCard(CUSTOMERS);
             }
         });
-        JButton viewOrdersButton = UIStyle.createButton("View Orders");
-        viewOrdersButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                showCard(ORDERS);
-            }
-        });
-        quickButtons.add(newOrderButton);
-        quickButtons.add(viewOrdersButton);
+        quickButtons.add(customersButton);
         quickActions.add(quickButtons, BorderLayout.CENTER);
         center.add(quickActions, BorderLayout.CENTER);
         dashboard.add(center, BorderLayout.CENTER);
         return dashboard;
-    }
-
-    /**
-     * This method creates one dashboard summary card.
-     *
-     * @param title the summary name
-     * @param value the sample summary value
-     * @return the summary card
-     */
-    private JPanel createSummaryCard(String title, String value) {
-        JPanel card = new JPanel(new BorderLayout(0, 12));
-        card.setBackground(UIStyle.SURFACE);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(UIStyle.BORDER),
-                new EmptyBorder(20, 18, 20, 18)));
-        JLabel titleLabel = UIStyle.createLabel(title);
-        titleLabel.setForeground(UIStyle.MUTED_TEXT);
-        JLabel valueLabel = UIStyle.createLabel(value);
-        valueLabel.setFont(new Font("Segoe UI", Font.BOLD, 25));
-        valueLabel.setForeground(UIStyle.ACCENT_DARK);
-        card.add(titleLabel, BorderLayout.NORTH);
-        card.add(valueLabel, BorderLayout.CENTER);
-        return card;
     }
 
     /**
