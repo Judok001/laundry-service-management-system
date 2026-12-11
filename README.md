@@ -34,28 +34,44 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 |--------|--------|
 | Main dashboard | ✅ Done |
 | Customer management (add, search, update, delete) | ✅ Done (sample data only) |
-| Services | ⏳ Planned |
-| Orders and status workflow | ⏳ Planned |
-| Payments and receipts | ⏳ Planned |
-| Reports | ⏳ Planned |
+| Services | ✅ GUI only (sample data) |
+| Orders and status workflow | ✅ GUI only (sample data) |
+| Payments and receipts | ✅ GUI only (sample data) |
+| Reports | ✅ GUI only (sample data) |
 | MySQL database (persistence) | ⏳ Planned |
 
 > ⚠️ Customer records are stored in memory only and are lost when the app closes. Database support is not built yet.
 
 ### Done so far
-- Dashboard with a welcome message and an **Open Customers** quick action
+- Dashboard with welcome text and quick actions for Customers and Services
 - Customer screen with sample records and add, search, update, delete actions
+- Services screen with a sample table and disabled action placeholders
+- Orders, Payments, and Reports panels available from the sidebar and dashboard
+- Confirm-before-exit behavior from the Exit button and window close control
 - Shared styling through `UIStyle`
 - GUI sources compile successfully
-- Other panel files exist in the repo but are hidden from navigation for now
 
 ### Next steps
 - [ ] Model classes (`Customer`, `ServiceType`, `LaundryOrder`, `Payment`, `OrderStatus`)
 - [ ] Custom exceptions and validation logic
 - [ ] `schema.sql` and database connection (JDBC)
 - [ ] Save customer records so they persist after closing
-- [ ] Services, Orders, Payments, Reports panels
+- [ ] Services logic and persistence
+- [ ] Orders, Payments, Reports panels
 - [ ] Project documentation and AI Usage Declaration Form
+
+## 📅 Development Log
+
+### Day 1 — December 7, 2026
+- Set up the Java Swing dashboard and the first customer management screen.
+- Prepared the customer GUI with sample data, leaving business logic for Ompad.
+- Documented the project plan, team responsibilities, and next steps.
+
+### Day 2 — December 8, 2026
+- Added the Services screen with sample service data and disabled action buttons; no service logic was added.
+- Added Services to the sidebar and dashboard quick actions.
+- Simplified the dashboard code and added comments to explain screen navigation.
+- Compiled all Java GUI sources successfully.
 
 ---
 

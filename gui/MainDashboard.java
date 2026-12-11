@@ -1,4 +1,4 @@
-package laundry.gui;
+package gui;
 
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -7,8 +7,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import javax.swing.BorderFactory;
@@ -28,30 +26,35 @@ public class MainDashboard extends JFrame {
     private static final long serialVersionUID = 1L;
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(new Runnable() {
-            @Override
-            public void run() {
-                new MainDashboard().setVisible(true);
-            }
-        });
+        // Swing windows should be created on Swing's event thread.
+        SwingUtilities.invokeLater(() -> new MainDashboard().setVisible(true));
     }
 
     private static final String DASHBOARD = "Dashboard";
     private static final String CUSTOMERS = "Customers";
+    private static final String SERVICES = "Services";
+    private static final String ORDERS = "Orders";
+    private static final String PAYMENTS = "Payments";
+    private static final String REPORTS = "Reports";
 
+    // CardLayout switches between screens inside the same window.
     private final CardLayout cardLayout;
     private final JPanel cardPanel;
     private final CustomerPanel customerPanel;
+    private final ServicePanel servicePanel;
+    private final OrderPanel orderPanel;
+    private final PaymentPanel paymentPanel;
+    private final ReportPanel reportPanel;
+    // These arrays use matching positions: each button opens the card with the same index.
     private final JButton[] navigationButtons;
     private final String[] cardNames;
 
-    /**
-     * This constructor builds the main window and all navigation cards.
-     */
+    /** Builds the main window, its screens, and the navigation sidebar. */
     public MainDashboard() {
         super("Laundry Service Management System");
         UIStyle.installDefaults();
 
+        // Ask before closing, rather than closing the window immediately.
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override
@@ -67,13 +70,31 @@ public class MainDashboard extends JFrame {
         cardPanel = new JPanel(cardLayout);
         cardNames = new String[] {
             DASHBOARD,
-            CUSTOMERS
+            CUSTOMERS,
+            SERVICES,
+            ORDERS,
+            PAYMENTS,
+            REPORTS
         };
         navigationButtons = new JButton[cardNames.length];
 
         customerPanel = new CustomerPanel();
+        servicePanel = new ServicePanel();
+        orderPanel = new OrderPanel();
+        paymentPanel = new PaymentPanel();
+        reportPanel = new ReportPanel();
+
+        orderPanel.setOrderSelectionListener(paymentPanel::setSelectedOrderDetails);
+        orderPanel.setViewReceiptAction(() -> showCard(PAYMENTS));
+        paymentPanel.setPaymentConfirmedListener(orderPanel::markOrderPaid);
+
+        // Add every screen to the card panel using the same name as its navigation button.
         cardPanel.add(createDashboardPanel(), DASHBOARD);
         cardPanel.add(customerPanel, CUSTOMERS);
+        cardPanel.add(servicePanel, SERVICES);
+        cardPanel.add(orderPanel, ORDERS);
+        cardPanel.add(paymentPanel, PAYMENTS);
+        cardPanel.add(reportPanel, REPORTS);
 
         setLayout(new BorderLayout());
         add(createSidebar(), BorderLayout.WEST);
@@ -81,11 +102,7 @@ public class MainDashboard extends JFrame {
         showCard(DASHBOARD);
     }
 
-    /**
-     * This method creates the left navigation area.
-     *
-     * @return the sidebar panel
-     */
+    /** Creates the left sidebar with the app name, screen buttons, and Exit button. */
     private JPanel createSidebar() {
         JPanel sidebar = new JPanel(new BorderLayout());
         sidebar.setBackground(UIStyle.SIDEBAR);
@@ -99,22 +116,19 @@ public class MainDashboard extends JFrame {
         brand.setBorder(new EmptyBorder(4, 8, 26, 4));
         sidebar.add(brand, BorderLayout.NORTH);
 
+        // Create one button for each screen name.
         JPanel buttonList = new JPanel(new GridLayout(cardNames.length, 1, 0, 7));
         buttonList.setOpaque(false);
         for (int i = 0; i < cardNames.length; i++) {
-            final int buttonIndex = i;
-            JButton button = createNavigationButton(cardNames[i]);
-            button.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent event) {
-                    showCard(cardNames[buttonIndex]);
-                }
-            });
+            String cardName = cardNames[i];
+            JButton button = createNavigationButton(cardName);
+            button.addActionListener(event -> showCard(cardName));
             navigationButtons[i] = button;
             buttonList.add(button);
         }
         sidebar.add(buttonList, BorderLayout.CENTER);
 
+        // Put Exit at the bottom of the sidebar.
         JButton exitButton = UIStyle.createButton("Exit");
         exitButton.setForeground(Color.WHITE);
         exitButton.setBackground(UIStyle.SIDEBAR);
@@ -122,12 +136,7 @@ public class MainDashboard extends JFrame {
         exitButton.setHorizontalAlignment(SwingConstants.LEFT);
         exitButton.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 10));
         exitButton.setFocusPainted(false);
-        exitButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                confirmExit();
-            }
-        });
+        exitButton.addActionListener(event -> confirmExit());
         JPanel exitArea = new JPanel(new BorderLayout());
         exitArea.setOpaque(false);
         exitArea.setBorder(new EmptyBorder(12, 0, 0, 0));
@@ -136,12 +145,7 @@ public class MainDashboard extends JFrame {
         return sidebar;
     }
 
-    /**
-     * This method creates one sidebar navigation button.
-     *
-     * @param text the panel name
-     * @return the navigation button
-     */
+    /** Creates a styled button for one screen in the sidebar. */
     private JButton createNavigationButton(String text) {
         JButton button = UIStyle.createButton(text);
         button.setForeground(new Color(226, 236, 240));
@@ -153,11 +157,7 @@ public class MainDashboard extends JFrame {
         return button;
     }
 
-    /**
-     * This method builds the dashboard welcome text and summary cards.
-     *
-     * @return the dashboard panel
-     */
+    /** Creates the welcome screen and its shortcut buttons. */
     private JPanel createDashboardPanel() {
         JPanel dashboard = new JPanel(new BorderLayout(0, 22));
         dashboard.setBackground(UIStyle.BACKGROUND);
@@ -166,40 +166,41 @@ public class MainDashboard extends JFrame {
         JPanel heading = new JPanel(new BorderLayout(0, 8));
         heading.setOpaque(false);
         heading.add(UIStyle.createTitleLabel("Laundry Service Dashboard"), BorderLayout.NORTH);
-        JLabel subtitle = UIStyle.createLabel("Manage customer information in one place.");
+        JLabel subtitle = UIStyle.createLabel("Manage customers and services in one place.");
         subtitle.setForeground(UIStyle.MUTED_TEXT);
         heading.add(subtitle, BorderLayout.CENTER);
         dashboard.add(heading, BorderLayout.NORTH);
 
-        JPanel center = new JPanel(new BorderLayout());
-        center.setOpaque(false);
         JPanel quickActions = new JPanel(new BorderLayout(0, 12));
         quickActions.setOpaque(false);
-        JLabel quickTitle = UIStyle.createLabel("Customer management");
+        JLabel quickTitle = UIStyle.createLabel("Quick access");
         quickTitle.setFont(UIStyle.BOLD_FONT);
         quickActions.add(quickTitle, BorderLayout.NORTH);
-        JPanel quickButtons = new JPanel(new GridLayout(1, 1));
+        JPanel quickButtons = new JPanel(new GridLayout(2, 3, 12, 12));
         quickButtons.setOpaque(false);
         JButton customersButton = UIStyle.createPrimaryButton("Open Customers");
-        customersButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                showCard(CUSTOMERS);
-            }
-        });
+        customersButton.addActionListener(event -> showCard(CUSTOMERS));
+        JButton servicesButton = UIStyle.createPrimaryButton("Open Services");
+        servicesButton.addActionListener(event -> showCard(SERVICES));
+        JButton ordersButton = UIStyle.createPrimaryButton("Open Orders");
+        ordersButton.addActionListener(event -> showCard(ORDERS));
+        JButton paymentsButton = UIStyle.createPrimaryButton("Open Payments");
+        paymentsButton.addActionListener(event -> showCard(PAYMENTS));
+        JButton reportsButton = UIStyle.createPrimaryButton("Open Reports");
+        reportsButton.addActionListener(event -> showCard(REPORTS));
         quickButtons.add(customersButton);
+        quickButtons.add(servicesButton);
+        quickButtons.add(ordersButton);
+        quickButtons.add(paymentsButton);
+        quickButtons.add(reportsButton);
         quickActions.add(quickButtons, BorderLayout.CENTER);
-        center.add(quickActions, BorderLayout.CENTER);
-        dashboard.add(center, BorderLayout.CENTER);
+        dashboard.add(quickActions, BorderLayout.CENTER);
         return dashboard;
     }
 
-    /**
-     * This method displays a card and marks its navigation button as active.
-     *
-     * @param cardName the name of the card to display
-     */
+    /** Shows a screen and highlights its matching sidebar button. */
     private void showCard(String cardName) {
+        // The name must match the name used when the screen was added to cardPanel.
         cardLayout.show(cardPanel, cardName);
         for (int i = 0; i < cardNames.length; i++) {
             boolean isActive = cardNames[i].equals(cardName);
@@ -208,9 +209,7 @@ public class MainDashboard extends JFrame {
         }
     }
 
-    /**
-     * This method asks before closing the application window.
-     */
+    /** Asks the user to confirm before closing the application. */
     private void confirmExit() {
         int answer = JOptionPane.showConfirmDialog(
                 this,

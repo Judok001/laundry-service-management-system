@@ -1,4 +1,4 @@
-package laundry.gui;
+package gui;
 
 import java.awt.Color;
 import java.awt.Font;
