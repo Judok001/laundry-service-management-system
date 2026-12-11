@@ -10,6 +10,8 @@ import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -171,31 +173,53 @@ public class MainDashboard extends JFrame {
         heading.add(subtitle, BorderLayout.CENTER);
         dashboard.add(heading, BorderLayout.NORTH);
 
-        JPanel quickActions = new JPanel(new BorderLayout(0, 12));
+        JPanel quickActions = new JPanel();
+        quickActions.setLayout(new BoxLayout(quickActions, BoxLayout.Y_AXIS));
         quickActions.setOpaque(false);
         JLabel quickTitle = UIStyle.createLabel("Quick access");
         quickTitle.setFont(UIStyle.BOLD_FONT);
-        quickActions.add(quickTitle, BorderLayout.NORTH);
-        JPanel quickButtons = new JPanel(new GridLayout(2, 3, 12, 12));
+        quickTitle.setAlignmentX(LEFT_ALIGNMENT);
+        quickActions.add(quickTitle);
+        JLabel quickSubtitle = UIStyle.createLabel("Choose an area to manage.");
+        quickSubtitle.setForeground(UIStyle.MUTED_TEXT);
+        quickSubtitle.setAlignmentX(LEFT_ALIGNMENT);
+        quickActions.add(quickSubtitle);
+        quickActions.add(Box.createVerticalStrut(14));
+
+        JPanel quickButtons = new JPanel(new GridLayout(2, 3, 14, 14));
         quickButtons.setOpaque(false);
-        JButton customersButton = UIStyle.createPrimaryButton("Open Customers");
-        customersButton.addActionListener(event -> showCard(CUSTOMERS));
-        JButton servicesButton = UIStyle.createPrimaryButton("Open Services");
-        servicesButton.addActionListener(event -> showCard(SERVICES));
-        JButton ordersButton = UIStyle.createPrimaryButton("Open Orders");
-        ordersButton.addActionListener(event -> showCard(ORDERS));
-        JButton paymentsButton = UIStyle.createPrimaryButton("Open Payments");
-        paymentsButton.addActionListener(event -> showCard(PAYMENTS));
-        JButton reportsButton = UIStyle.createPrimaryButton("Open Reports");
-        reportsButton.addActionListener(event -> showCard(REPORTS));
-        quickButtons.add(customersButton);
-        quickButtons.add(servicesButton);
-        quickButtons.add(ordersButton);
-        quickButtons.add(paymentsButton);
-        quickButtons.add(reportsButton);
-        quickActions.add(quickButtons, BorderLayout.CENTER);
+        quickButtons.add(createDashboardAction(
+                "Customers", "View and manage customer records.", CUSTOMERS));
+        quickButtons.add(createDashboardAction(
+                "Services", "Review available laundry services.", SERVICES));
+        quickButtons.add(createDashboardAction(
+                "Orders", "Create and track laundry orders.", ORDERS));
+        quickButtons.add(createDashboardAction(
+                "Payments", "Record payments and view receipts.", PAYMENTS));
+        quickButtons.add(createDashboardAction(
+                "Reports", "View daily sales and order summaries.", REPORTS));
+        quickButtons.setPreferredSize(new Dimension(780, 260));
+        quickButtons.setMaximumSize(new Dimension(Integer.MAX_VALUE, 260));
+        quickButtons.setAlignmentX(LEFT_ALIGNMENT);
+        quickActions.add(quickButtons);
         dashboard.add(quickActions, BorderLayout.CENTER);
         return dashboard;
+    }
+
+    private JButton createDashboardAction(String title, String description, String cardName) {
+        JButton button = UIStyle.createButton(
+                "<html><div style='width:190px'><b>" + title + "</b><br>"
+                        + "<span style='color:#697984'>" + description + "</span><br><br>"
+                        + "<font color='#0f6574'>Open section &rarr;</font></div></html>");
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setVerticalAlignment(SwingConstants.TOP);
+        button.setBackground(UIStyle.SURFACE);
+        button.setOpaque(true);
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(UIStyle.BORDER),
+                BorderFactory.createEmptyBorder(18, 18, 14, 14)));
+        button.addActionListener(event -> showCard(cardName));
+        return button;
     }
 
     /** Shows a screen and highlights its matching sidebar button. */
