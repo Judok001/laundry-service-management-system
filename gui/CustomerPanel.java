@@ -3,6 +3,9 @@ package gui;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.sql.SQLException;
+import javax.swing.JOptionPane;
+import laundry.db.LaundryDatabase;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -15,7 +18,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.border.EmptyBorder;
 
 /**
- * This panel displays the customer form and sample table layout.
+ * Displays and manages customer records.
  */
 public class CustomerPanel extends JPanel {
     private static final long serialVersionUID = 1L;
@@ -27,12 +30,20 @@ public class CustomerPanel extends JPanel {
     private final JTextField searchField;
     private final DefaultTableModel tableModel;
     private final JTable customerTable;
+    private final LaundryDatabase database;
+    private final JButton updateButton;
+    private final JButton deleteButton;
 
     /**
-     * This constructor creates the customer form, placeholder controls, and sample table.
+     * Creates the customer screen in demo mode.
      */
     public CustomerPanel() {
+        this(null);
+    }
+
+    public CustomerPanel(LaundryDatabase database) {
         super(new BorderLayout(0, 14));
+        this.database = database;
         setBackground(UIStyle.BACKGROUND);
         setBorder(new EmptyBorder(28, 30, 26, 30));
 
@@ -57,11 +68,21 @@ public class CustomerPanel extends JPanel {
         customerTable = new JTable(tableModel);
         UIStyle.styleTable(customerTable);
         customerTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        updateButton = UIStyle.createButton("Update");
+        deleteButton = UIStyle.createButton("Delete");
 
         add(createTopArea(), BorderLayout.NORTH);
         add(new JScrollPane(customerTable), BorderLayout.CENTER);
         add(createActionArea(), BorderLayout.SOUTH);
-        loadDummyData();
+        if (database == null) {
+            loadDummyData();
+        } else {
+            customerTable.getSelectionModel().addListSelectionListener(event -> {
+                if (!event.getValueIsAdjusting()) {
+                    fillSelectedCustomer();
+                }
+            });
+        }
     }
 
     /**
@@ -100,13 +121,19 @@ public class CustomerPanel extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         buttons.setOpaque(false);
         JButton addButton = UIStyle.createPrimaryButton("Add");
-        JButton updateButton = UIStyle.createButton("Update");
-        JButton deleteButton = UIStyle.createButton("Delete");
         JButton clearButton = UIStyle.createButton("Clear");
-        addButton.setEnabled(false);
+        addButton.setEnabled(database != null);
         updateButton.setEnabled(false);
         deleteButton.setEnabled(false);
-        clearButton.setEnabled(false);
+        clearButton.setEnabled(database != null);
+        addButton.addActionListener(event -> save("Add"));
+        updateButton.addActionListener(event -> save("Update"));
+        deleteButton.addActionListener(event -> save("Delete"));
+        clearButton.addActionListener(event -> {
+            clearForm();
+            searchField.setText("");
+            searchCustomers();
+        });
         buttons.add(addButton);
         buttons.add(updateButton);
         buttons.add(deleteButton);
@@ -117,8 +144,10 @@ public class CustomerPanel extends JPanel {
         search.add(UIStyle.createLabel("Search"));
         search.add(searchField);
         JButton searchButton = UIStyle.createButton("Search");
-        searchField.setEnabled(false);
-        searchButton.setEnabled(false);
+        searchField.setEnabled(database != null);
+        searchButton.setEnabled(database != null);
+        searchButton.addActionListener(event -> searchCustomers());
+        searchField.addActionListener(event -> searchCustomers());
         search.add(searchButton);
 
         area.add(buttons, BorderLayout.WEST);
@@ -135,5 +164,98 @@ public class CustomerPanel extends JPanel {
         tableModel.addRow(new Object[] {"C001", "Ava Santos", "0917-555-0101", "Cebu City"});
         tableModel.addRow(new Object[] {"C002", "Noah Reyes", "0917-555-0102", "Mandaue"});
         tableModel.addRow(new Object[] {"C003", "Mia Cruz", "0917-555-0103", "Lapu-Lapu"});
+    }
+
+    void loadCustomers() throws SQLException {
+        var customers = database.customers();
+        String query = searchField.getText().trim().toLowerCase(java.util.Locale.ROOT);
+        String digits = query.replace(" ", "").replace("-", "");
+        clearForm();
+        tableModel.setRowCount(0);
+        for (var customer : customers) {
+            if (customer.name().toLowerCase(java.util.Locale.ROOT).contains(query)
+                    || (!digits.isEmpty() && customer.contact().replace(" ", "").replace("-", "").contains(digits))) {
+                tableModel.addRow(new Object[] {customer.code(), customer.name(), customer.contact(), customer.address()});
+            }
+        }
+    }
+
+    private void searchCustomers() {
+        try {
+            loadCustomers();
+        } catch (SQLException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(), "Customers", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void save(String action) {
+        boolean adding = "Add".equals(action);
+        boolean deleting = "Delete".equals(action);
+        String code = idField.getText();
+        if (!adding && customerTable.getSelectedRow() < 0) {
+            JOptionPane.showMessageDialog(this, "Select a customer first.");
+            return;
+        }
+        if (deleting && JOptionPane.showConfirmDialog(this, "Delete customer " + code + "?",
+                "Customers", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        String name = nameField.getText().strip();
+        String contact = contactField.getText().strip();
+        String address = addressField.getText().strip();
+        if (!deleting && (name.isEmpty() || name.length() > 150
+                || address.isEmpty() || address.length() > 255 || contact.length() > 30
+                || !contact.matches("\\+?[0-9 -]{7,30}")
+                || !contact.replace(" ", "").replace("-", "").replace("+", "").matches("[0-9]{7,15}"))) {
+            JOptionPane.showMessageDialog(this,
+                    "Enter a name up to 150 characters, an address up to 255 characters, "
+                    + "and a phone number with 7 to 15 digits.");
+            return;
+        }
+        try {
+            if (adding) {
+                database.addCustomer(name, contact, address);
+            } else if (deleting) {
+                database.deleteCustomer(Long.parseLong(code.substring(1)));
+            } else {
+                database.updateCustomer(Long.parseLong(code.substring(1)), name, contact, address);
+            }
+        } catch (SQLException exception) {
+            String message = deleting && exception.getErrorCode() == 1451
+                    ? "This customer has order history. You can update their details."
+                    : exception.getMessage();
+            JOptionPane.showMessageDialog(this, message, "Customers", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        clearForm();
+        searchField.setText("");
+        try {
+            loadCustomers();
+        } catch (SQLException exception) {
+            JOptionPane.showMessageDialog(this, "Change saved. Reopen Customers to reload the list.",
+                    "Customers", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void fillSelectedCustomer() {
+        int row = customerTable.getSelectedRow();
+        updateButton.setEnabled(row >= 0);
+        deleteButton.setEnabled(row >= 0);
+        if (row >= 0) {
+            idField.setText(String.valueOf(customerTable.getValueAt(row, 0)));
+            nameField.setText(String.valueOf(customerTable.getValueAt(row, 1)));
+            contactField.setText(String.valueOf(customerTable.getValueAt(row, 2)));
+            addressField.setText(String.valueOf(customerTable.getValueAt(row, 3)));
+        } else {
+            idField.setText("");
+        }
+    }
+
+    private void clearForm() {
+        customerTable.clearSelection();
+        idField.setText("");
+        nameField.setText("");
+        contactField.setText("");
+        addressField.setText("");
     }
 }

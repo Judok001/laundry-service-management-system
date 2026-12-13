@@ -7,6 +7,8 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.sql.SQLException;
+import laundry.db.LaundryDatabase;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -26,12 +28,18 @@ public class ReportPanel extends JPanel {
     private final JTextField dateField;
     private final JTextArea summaryArea;
     private final DefaultTableModel tableModel;
+    private final LaundryDatabase database;
 
     /**
      * This constructor creates the report date, summary, and pending order table.
      */
     public ReportPanel() {
+        this(null);
+    }
+
+    public ReportPanel(LaundryDatabase database) {
         super(new BorderLayout(0, 14));
+        this.database = database;
         setBackground(UIStyle.BACKGROUND);
         setBorder(new EmptyBorder(28, 30, 26, 30));
 
@@ -51,7 +59,9 @@ public class ReportPanel extends JPanel {
 
         add(createTopArea(), BorderLayout.NORTH);
         add(createReportContent(pendingTable), BorderLayout.CENTER);
-        loadDummyData();
+        if (database == null) {
+            loadDummyData();
+        }
     }
 
     /**
@@ -143,6 +153,14 @@ public class ReportPanel extends JPanel {
      */
     // TODO: connect to logic
     public void onGenerateDailySummary(String date) {
+        if (database != null) {
+            try {
+                loadReport(LocalDate.parse(date));
+            } catch (SQLException exception) {
+                showMessage(exception.getMessage(), JOptionPane.ERROR_MESSAGE);
+            }
+            return;
+        }
         summaryArea.setText(
                 "Daily Summary for " + date + "\n"
                 + "-----------------------------------\n"
@@ -151,6 +169,26 @@ public class ReportPanel extends JPanel {
                 + "Orders pending: 3\n"
                 + "Total sales: $420.00\n"
                 + "Payments collected: $315.00");
+    }
+
+    void loadReport() throws SQLException {
+        try {
+            loadReport(LocalDate.parse(dateField.getText().trim()));
+        } catch (DateTimeParseException exception) {
+            showMessage("Enter a valid date in yyyy-MM-dd format.", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void loadReport(LocalDate date) throws SQLException {
+        var summary = database.summary(date);
+        var pending = database.pendingOrders();
+        summaryArea.setText("Daily Summary for " + date + "\n"
+                + "Orders received: " + summary.received() + "\n"
+                + "Orders released: " + summary.released() + "\n"
+                + "Orders pending now: " + summary.pending() + "\n"
+                + "Payments collected: " + summary.collected().toPlainString());
+        refreshTable(pending.stream().map(order -> new Object[] {order.number(), order.customer(),
+            order.service(), OrderPanel.displayStatus(order.status())}).toArray(Object[][]::new));
     }
 
     /**
