@@ -89,6 +89,11 @@ public class MainDashboard extends JFrame {
         orderPanel.setOrderSelectionListener(paymentPanel::setSelectedOrderDetails);
         orderPanel.setViewReceiptAction(() -> showCard(PAYMENTS));
         paymentPanel.setPaymentConfirmedListener(orderPanel::markOrderPaid);
+        customerPanel.setRecordsChangedListener(() -> orderPanel.setCustomerList(customerPanel.getCustomerNames()));
+        servicePanel.setRecordsChangedListener(() -> orderPanel.setServiceList(
+                servicePanel.getServiceNames(), servicePanel.getRates()));
+        reportPanel.setOrderRows(orderPanel.getReportRows());
+        orderPanel.setDataChangedListener(() -> reportPanel.setOrderRows(orderPanel.getReportRows()));
 
         // Add every screen to the card panel using the same name as its navigation button.
         cardPanel.add(createDashboardPanel(), DASHBOARD);

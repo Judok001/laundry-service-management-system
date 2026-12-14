@@ -6,6 +6,9 @@ import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.text.NumberFormat;
+import java.awt.print.PrinterException;
+import java.util.HashMap;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -34,6 +37,8 @@ public class PaymentPanel extends JPanel {
     private final JTextField amountPaidField;
     private final JLabel changeLabel;
     private final JTextArea receiptArea;
+    private final JButton printReceiptButton;
+    private final Map<String, Double> paymentsByOrder = new HashMap<String, Double>();
     private String selectedOrderNo;
     private double selectedTotal;
     private String selectedPaymentStatus;
@@ -56,6 +61,8 @@ public class PaymentPanel extends JPanel {
         paymentStatusField = createReadOnlyField();
         dateField = createReadOnlyField();
         amountPaidField = UIStyle.createTextField(12);
+        printReceiptButton = UIStyle.createButton("Print Receipt");
+        printReceiptButton.setEnabled(false);
         changeLabel = UIStyle.createLabel("$0.00");
         changeLabel.setFont(UIStyle.BOLD_FONT);
         changeLabel.setForeground(UIStyle.ACCENT_DARK);
@@ -111,6 +118,7 @@ public class PaymentPanel extends JPanel {
         paymentControls.add(amountPaidField);
         JButton confirmButton = UIStyle.createPrimaryButton("Confirm Payment");
         paymentControls.add(confirmButton);
+        paymentControls.add(printReceiptButton);
 
         JPanel section = new JPanel(new BorderLayout(0, 12));
         section.setOpaque(false);
@@ -122,6 +130,14 @@ public class PaymentPanel extends JPanel {
             @Override
             public void actionPerformed(ActionEvent event) {
                 confirmPaymentFromForm();
+            }
+        });
+        printReceiptButton.addActionListener(event -> {
+            try {
+                receiptArea.print();
+            } catch (PrinterException exception) {
+                showMessage("The receipt could not be printed: " + exception.getMessage(),
+                        JOptionPane.ERROR_MESSAGE);
             }
         });
         amountPaidField.addActionListener(new ActionListener() {
@@ -244,11 +260,12 @@ public class PaymentPanel extends JPanel {
      * @param orderNo the order number
      * @param amount the amount paid
      */
-    // TODO: connect to logic
     public void onConfirmPayment(String orderNo, double amount) {
         double change = amount - selectedTotal;
         selectedPaymentStatus = "Paid";
+        paymentsByOrder.put(orderNo, Double.valueOf(amount));
         paymentStatusField.setText(selectedPaymentStatus);
+        changeLabel.setText(formatCurrency(change));
         receiptArea.setText(createReceiptText(orderNo, amount, change));
         if (paymentConfirmedListener != null) {
             paymentConfirmedListener.onPaymentConfirmed(orderNo);
@@ -352,8 +369,17 @@ public class PaymentPanel extends JPanel {
             }
         }
         amountPaidField.setText("");
-        updateChange();
-        receiptArea.setText(createReceiptText(orderNo, 0, 0));
+        boolean hasOrder = orderNo != null && !orderNo.trim().isEmpty();
+        printReceiptButton.setEnabled(hasOrder);
+        Double amountPaid = hasOrder ? paymentsByOrder.get(orderNo) : null;
+        if (amountPaid != null && selectedOrderValid) {
+            double change = Math.max(0, amountPaid.doubleValue() - selectedTotal);
+            changeLabel.setText(formatCurrency(change));
+            receiptArea.setText(createReceiptText(orderNo, amountPaid.doubleValue(), change));
+        } else {
+            updateChange();
+            receiptArea.setText(createReceiptText(orderNo, 0, 0));
+        }
     }
 
     /**

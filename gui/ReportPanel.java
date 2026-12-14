@@ -26,6 +26,7 @@ public class ReportPanel extends JPanel {
     private final JTextField dateField;
     private final JTextArea summaryArea;
     private final DefaultTableModel tableModel;
+    private Object[][] orderRows = new Object[0][0];
 
     /**
      * This constructor creates the report date, summary, and pending order table.
@@ -51,7 +52,7 @@ public class ReportPanel extends JPanel {
 
         add(createTopArea(), BorderLayout.NORTH);
         add(createReportContent(pendingTable), BorderLayout.CENTER);
-        loadDummyData();
+        refreshTable(new Object[0][0]);
     }
 
     /**
@@ -110,13 +111,6 @@ public class ReportPanel extends JPanel {
     /**
      * This method loads the temporary report and pending order sample data.
      */
-    private void loadDummyData() {
-        summaryArea.setText("Select a date and generate a daily summary.");
-        tableModel.setRowCount(0);
-        tableModel.addRow(new Object[] {"O1001", "Ava Santos", "Wash & Fold", "Received"});
-        tableModel.addRow(new Object[] {"O1002", "Noah Reyes", "Dry Cleaning", "Washing"});
-    }
-
     /**
      * This method checks the date format and calls the summary hook.
      */
@@ -141,16 +135,25 @@ public class ReportPanel extends JPanel {
      *
      * @param date the date in yyyy-MM-dd format
      */
-    // TODO: connect to logic
     public void onGenerateDailySummary(String date) {
-        summaryArea.setText(
-                "Daily Summary for " + date + "\n"
+        int count = 0, completed = 0, pending = 0;
+        double sales = 0, collected = 0;
+        for (Object[] row : orderRows) {
+            if (row.length < 8 || !date.equals(String.valueOf(row[7]))) continue;
+            count++;
+            String status = String.valueOf(row[5]);
+            double total = parseAmount(row[4]);
+            sales += total;
+            if ("Released".equals(status)) completed++;
+            else pending++;
+            if ("Paid".equalsIgnoreCase(String.valueOf(row[6]))) collected += total;
+        }
+        summaryArea.setText("Daily Summary for " + date + "\n"
                 + "-----------------------------------\n"
-                + "Orders received: 8\n"
-                + "Orders completed: 5\n"
-                + "Orders pending: 3\n"
-                + "Total sales: $420.00\n"
-                + "Payments collected: $315.00");
+                + "Orders received: " + count + "\n"
+                + "Orders completed: " + completed + "\n"
+                + "Orders pending: " + pending + "\n"
+                + String.format("Total sales: $%.2f\nPayments collected: $%.2f", sales, collected));
     }
 
     /**
@@ -165,6 +168,31 @@ public class ReportPanel extends JPanel {
                 tableModel.addRow(row);
             }
         }
+    }
+
+    /** Rebuilds the pending list from the current order data. */
+    public void setOrderRows(Object[][] rows) {
+        orderRows = rows == null ? new Object[0][0] : rows;
+        Object[][] pending = new Object[orderRows.length][4];
+        int count = 0;
+        for (Object[] row : orderRows) {
+            if (row.length >= 6 && !"Released".equals(String.valueOf(row[5]))) {
+                pending[count++] = new Object[] {row[0], row[1], row[2], row[5]};
+            }
+        }
+        Object[][] trimmed = new Object[count][4];
+        System.arraycopy(pending, 0, trimmed, 0, count);
+        refreshTable(trimmed);
+        try {
+            onGenerateDailySummary(LocalDate.parse(dateField.getText().trim()).toString());
+        } catch (DateTimeParseException exception) {
+            summaryArea.setText("Enter a valid date in yyyy-MM-dd format to generate a summary.");
+        }
+    }
+
+    private double parseAmount(Object value) {
+        try { return Double.parseDouble(String.valueOf(value)); }
+        catch (NumberFormatException exception) { return 0; }
     }
 
     /**

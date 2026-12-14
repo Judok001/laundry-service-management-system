@@ -57,6 +57,7 @@ public class OrderPanel extends JPanel {
     private int nextOrderNumber;
     private OrderSelectionListener orderSelectionListener;
     private Runnable viewReceiptAction;
+    private Runnable dataChangedListener;
 
     /**
      * This constructor creates the order form, filters, actions, and demo table.
@@ -385,7 +386,6 @@ public class OrderPanel extends JPanel {
      * @param weight the weight in kilograms
      * @param isRush true when rush service is selected
      */
-    // TODO: connect to logic
     public void onCreateOrder(String customerName, String serviceName,
             double weight, boolean isRush) {
         double total = weight * getDisplayRate(serviceName);
@@ -398,6 +398,7 @@ public class OrderPanel extends JPanel {
             String.format("%.2f", total), "Received", "Unpaid", LocalDate.now().toString()
         });
         clearForm();
+        notifyDataChanged();
         showMessage("Order " + orderNo + " created successfully.",
                 JOptionPane.INFORMATION_MESSAGE);
     }
@@ -426,7 +427,6 @@ public class OrderPanel extends JPanel {
      *
      * @param orderNo the order number
      */
-    // TODO: connect to logic
     public void onCancelOrder(String orderNo) {
         int row = findOrderModelRow(orderNo);
         if (row < 0) {
@@ -434,7 +434,12 @@ public class OrderPanel extends JPanel {
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
+        if (!"Received".equals(String.valueOf(tableModel.getValueAt(row, 5)))) {
+            showMessage("Only orders in Received status can be cancelled.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         tableModel.removeRow(row);
+        notifyDataChanged();
         showMessage("Order " + orderNo + " cancelled.", JOptionPane.INFORMATION_MESSAGE);
     }
 
@@ -458,7 +463,6 @@ public class OrderPanel extends JPanel {
      *
      * @param orderNo the order number
      */
-    // TODO: connect to logic
     public void onAdvanceStatus(String orderNo) {
         int row = findOrderModelRow(orderNo);
         if (row < 0) {
@@ -473,7 +477,14 @@ public class OrderPanel extends JPanel {
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
+        if ("Ready for Pickup".equals(currentStatus)
+                && !"Paid".equalsIgnoreCase(String.valueOf(tableModel.getValueAt(row, 6)))) {
+            showMessage("The order must be fully paid before it can be released.",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         tableModel.setValueAt(ORDER_STATUSES[statusIndex + 1], row, 5);
+        notifyDataChanged();
         showMessage("Order " + orderNo + " is now "
                 + ORDER_STATUSES[statusIndex + 1] + ".", JOptionPane.INFORMATION_MESSAGE);
     }
@@ -527,6 +538,8 @@ public class OrderPanel extends JPanel {
                     String.valueOf(tableModel.getValueAt(row, 4)),
                     String.valueOf(tableModel.getValueAt(row, 6)),
                     String.valueOf(tableModel.getValueAt(row, 7)));
+        } else if (orderSelectionListener != null) {
+            orderSelectionListener.onOrderSelected("", "", "", "", "", "", "");
         }
     }
 
@@ -585,7 +598,27 @@ public class OrderPanel extends JPanel {
         int row = findOrderModelRow(orderNo);
         if (row >= 0) {
             tableModel.setValueAt("Paid", row, 6);
+            notifyDataChanged();
         }
+    }
+
+    /** Supplies order rows to the report screen. */
+    public Object[][] getReportRows() {
+        Object[][] rows = new Object[tableModel.getRowCount()][8];
+        for (int row = 0; row < tableModel.getRowCount(); row++) {
+            for (int column = 0; column < 8; column++) {
+                rows[row][column] = tableModel.getValueAt(row, column);
+            }
+        }
+        return rows;
+    }
+
+    public void setDataChangedListener(Runnable listener) {
+        dataChangedListener = listener;
+    }
+
+    private void notifyDataChanged() {
+        if (dataChangedListener != null) dataChangedListener.run();
     }
 
     /**
