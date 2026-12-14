@@ -6,10 +6,6 @@ import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.time.LocalDate;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.sql.SQLException;
-import laundry.db.LaundryDatabase;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -58,10 +54,6 @@ public class OrderPanel extends JPanel {
     private final JButton advanceButton;
     private final JButton receiptButton;
     private final Map<String, Double> serviceRates;
-    private final LaundryDatabase database;
-    private final Map<String, Long> customerIds = new HashMap<>();
-    private final Map<String, Long> serviceIds = new HashMap<>();
-    private final Map<String, BigDecimal> payments = new HashMap<>();
     private int nextOrderNumber;
     private OrderSelectionListener orderSelectionListener;
     private Runnable viewReceiptAction;
@@ -70,12 +62,7 @@ public class OrderPanel extends JPanel {
      * This constructor creates the order form, filters, actions, and demo table.
      */
     public OrderPanel() {
-        this(null);
-    }
-
-    public OrderPanel(LaundryDatabase database) {
         super(new BorderLayout(0, 12));
-        this.database = database;
         setBackground(UIStyle.BACKGROUND);
         setBorder(new EmptyBorder(24, 28, 22, 28));
         serviceRates = new HashMap<String, Double>();
@@ -91,19 +78,14 @@ public class OrderPanel extends JPanel {
         totalLabel.setFont(UIStyle.BOLD_FONT);
         totalLabel.setForeground(UIStyle.ACCENT_DARK);
         statusFilter = new JComboBox<String>(new String[] {
-            "All", "Received", "Washing", "Ready for Pickup", "Released", "Cancelled"
+            "All", "Received", "Washing", "Ready for Pickup", "Released"
         });
         searchField = UIStyle.createTextField(12);
 
         tableModel = new DefaultTableModel(new Object[] {
             "Order No.", "Customer", "Service", "Weight", "Total",
             "Status", "Payment", "Date"
-        }, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
+        }, 0);
         orderTable = new JTable(tableModel);
         UIStyle.styleTable(orderTable);
         orderTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -121,9 +103,7 @@ public class OrderPanel extends JPanel {
         add(new JScrollPane(orderTable), BorderLayout.CENTER);
         add(createActionArea(), BorderLayout.SOUTH);
         connectActions();
-        if (database == null) {
-            loadDummyData();
-        }
+        loadDummyData();
         updateTotalCharge();
     }
 
@@ -335,20 +315,20 @@ public class OrderPanel extends JPanel {
      */
     private void updateTotalCharge() {
         try {
-            BigDecimal weight = new BigDecimal(weightField.getText().trim())
-                    .setScale(3, RoundingMode.UNNECESSARY);
-            if (weight.signum() < 0 || weight.precision() > 8) {
+            double weight = Double.parseDouble(weightField.getText().trim());
+            if (!Double.isFinite(weight) || weight < 0) {
                 totalLabel.setText("Enter valid weight");
                 return;
             }
             String service = (String) serviceCombo.getSelectedItem();
-            BigDecimal total = weight.multiply(BigDecimal.valueOf(getDisplayRate(service)));
+            double rate = getDisplayRate(service);
+            double total = weight * rate;
             if (rushCheckBox.isSelected()) {
-                total = total.multiply(new BigDecimal("1.20"));
+                total = total * 1.20;
             }
-            totalLabel.setText("$" + total.setScale(2, RoundingMode.HALF_UP).toPlainString());
-        } catch (NumberFormatException | ArithmeticException exception) {
-            totalLabel.setText(weightField.getText().isBlank() ? "$0.00" : "Enter valid weight");
+            totalLabel.setText(String.format("$%.2f", total));
+        } catch (NumberFormatException exception) {
+            totalLabel.setText("$0.00");
         }
     }
 
@@ -374,7 +354,7 @@ public class OrderPanel extends JPanel {
         String service = (String) serviceCombo.getSelectedItem();
         String weightText = weightField.getText().trim();
         if (customer == null || service == null || customer.isEmpty() || service.isEmpty()) {
-            showMessage("Select a customer and a service. Add them on their screens first if needed.",
+            showMessage("Please select a customer and a service.",
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -384,14 +364,6 @@ public class OrderPanel extends JPanel {
             return;
         }
         try {
-            if (database != null) {
-                BigDecimal weight = new BigDecimal(weightText).setScale(3, RoundingMode.UNNECESSARY);
-                if (weight.signum() <= 0 || weight.precision() > 8) {
-                    throw new NumberFormatException();
-                }
-                saveOrder(customer, service, weight, rushCheckBox.isSelected());
-                return;
-            }
             double weight = Double.parseDouble(weightText);
             if (!Double.isFinite(weight) || weight <= 0) {
                 showMessage("Enter a finite weight greater than zero.",
@@ -399,8 +371,8 @@ public class OrderPanel extends JPanel {
                 return;
             }
             onCreateOrder(customer, service, weight, rushCheckBox.isSelected());
-        } catch (NumberFormatException | ArithmeticException exception) {
-            showMessage("Enter a positive weight under 100,000 kg with up to three decimal places.",
+        } catch (NumberFormatException exception) {
+            showMessage("Enter a valid number for the order weight.",
                     JOptionPane.WARNING_MESSAGE);
         }
     }
@@ -416,10 +388,6 @@ public class OrderPanel extends JPanel {
     // TODO: connect to logic
     public void onCreateOrder(String customerName, String serviceName,
             double weight, boolean isRush) {
-        if (database != null) {
-            saveOrder(customerName, serviceName, BigDecimal.valueOf(weight), isRush);
-            return;
-        }
         double total = weight * getDisplayRate(serviceName);
         if (isRush) {
             total = total * 1.20;
@@ -466,10 +434,6 @@ public class OrderPanel extends JPanel {
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
-        if (database != null) {
-            saveStatus(orderNo, String.valueOf(tableModel.getValueAt(row, 5)), "Cancelled");
-            return;
-        }
         tableModel.removeRow(row);
         showMessage("Order " + orderNo + " cancelled.", JOptionPane.INFORMATION_MESSAGE);
     }
@@ -507,10 +471,6 @@ public class OrderPanel extends JPanel {
         if (statusIndex < 0 || statusIndex >= ORDER_STATUSES.length - 1) {
             showMessage("This order is already at its final status.",
                     JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        if (database != null) {
-            saveStatus(orderNo, currentStatus, ORDER_STATUSES[statusIndex + 1]);
             return;
         }
         tableModel.setValueAt(ORDER_STATUSES[statusIndex + 1], row, 5);
@@ -640,121 +600,6 @@ public class OrderPanel extends JPanel {
                 tableModel.addRow(row);
             }
         }
-    }
-
-    void loadDatabaseData() throws SQLException {
-        var customers = database.customers();
-        var services = database.services();
-        customerIds.clear();
-        serviceIds.clear();
-        String[] customerLabels = customers.stream().map(customer -> {
-            String label = customer.name() + " (" + customer.code() + ")";
-            customerIds.put(label, customer.id());
-            return label;
-        }).toArray(String[]::new);
-        String[] serviceNames = services.stream().map(service -> {
-            serviceIds.put(service.name(), service.id());
-            return service.name();
-        }).toArray(String[]::new);
-        double[] rates = services.stream().mapToDouble(service -> service.rate().doubleValue()).toArray();
-        var customer = customerCombo.getSelectedItem();
-        var service = serviceCombo.getSelectedItem();
-        setCustomerList(customerLabels);
-        setServiceList(serviceNames, rates);
-        if (customerIds.containsKey(customer)) {
-            customerCombo.setSelectedItem(customer);
-        }
-        if (serviceIds.containsKey(service)) {
-            serviceCombo.setSelectedItem(service);
-        }
-        loadOrders(null);
-    }
-
-    BigDecimal paymentFor(String orderNo) {
-        return payments.get(orderNo);
-    }
-
-    void loadOrders(String selectedOrderNo) throws SQLException {
-        if (selectedOrderNo == null && orderTable.getSelectedRow() >= 0) {
-            selectedOrderNo = String.valueOf(orderTable.getValueAt(orderTable.getSelectedRow(), 0));
-        }
-        var orders = database.orders();
-        payments.clear();
-        Object[][] rows = orders.stream().map(order -> {
-            if (order.tendered() != null) {
-                payments.put(order.number(), order.tendered());
-            }
-            return new Object[] {order.number(), order.customer(), order.service(), order.weight().toPlainString(),
-                order.total().toPlainString(), displayStatus(order.status()),
-                "PAID".equals(order.payment()) ? "Paid" : "Unpaid", order.date().toString()};
-        }).toArray(Object[][]::new);
-        refreshTable(rows);
-        if (selectedOrderNo != null) {
-            int modelRow = findOrderModelRow(selectedOrderNo);
-            if (modelRow >= 0) {
-                int viewRow = orderTable.convertRowIndexToView(modelRow);
-                if (viewRow >= 0) {
-                    orderTable.setRowSelectionInterval(viewRow, viewRow);
-                    orderTable.scrollRectToVisible(orderTable.getCellRect(viewRow, 0, true));
-                }
-            }
-        }
-    }
-
-    private void saveOrder(String customer, String service, BigDecimal weight, boolean rush) {
-        Long customerId = customerIds.get(customer);
-        Long serviceId = serviceIds.get(service);
-        if (customerId == null || serviceId == null) {
-            showMessage("Select a customer and a service. Add them on their screens first if needed.",
-                    JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        String orderNo;
-        try {
-            orderNo = database.createOrder(customerId, serviceId, weight, rush);
-        } catch (SQLException exception) {
-            showMessage("Could not confirm the order was saved. " + exception.getMessage(),
-                    JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        clearForm();
-        statusFilter.setSelectedItem("All");
-        searchField.setText("");
-        refreshAfterSave(orderNo, "Order " + orderNo + " saved.");
-    }
-
-    private void saveStatus(String orderNo, String current, String next) {
-        try {
-            database.changeStatus(orderNo, statusCode(current), statusCode(next));
-        } catch (SQLException exception) {
-            showMessage(exception.getMessage(), JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        refreshAfterSave(orderNo, "Order " + orderNo + " is now " + next + ".");
-    }
-
-    private void refreshAfterSave(String orderNo, String message) {
-        try {
-            loadOrders(orderNo);
-            showMessage(message, JOptionPane.INFORMATION_MESSAGE);
-        } catch (SQLException exception) {
-            showMessage(message + " Reopen Orders to refresh the list.", JOptionPane.WARNING_MESSAGE);
-        }
-    }
-
-    private static String statusCode(String status) {
-        return status.toUpperCase(java.util.Locale.ROOT).replace(' ', '_');
-    }
-
-    static String displayStatus(String status) {
-        return switch (status) {
-            case "RECEIVED" -> "Received";
-            case "WASHING" -> "Washing";
-            case "READY_FOR_PICKUP" -> "Ready for Pickup";
-            case "RELEASED" -> "Released";
-            case "CANCELLED" -> "Cancelled";
-            default -> status;
-        };
     }
 
     /**

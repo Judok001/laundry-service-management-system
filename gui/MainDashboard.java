@@ -9,8 +9,6 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.sql.SQLException;
-import laundry.db.LaundryDatabase;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -19,12 +17,9 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
-import javax.swing.table.DefaultTableModel;
 
 /**
  * This frame displays the sidebar and the selected application panel.
@@ -33,9 +28,8 @@ public class MainDashboard extends JFrame {
     private static final long serialVersionUID = 1L;
 
     public static void main(String[] args) {
-        boolean demo = java.util.Arrays.asList(args).contains("--demo");
-        LaundryDatabase database = demo ? null : LaundryDatabase.localConfiguration();
-        SwingUtilities.invokeLater(() -> new MainDashboard(database).setVisible(true));
+        // Swing windows should be created on Swing's event thread.
+        SwingUtilities.invokeLater(() -> new MainDashboard().setVisible(true));
     }
 
     private static final String DASHBOARD = "Dashboard";
@@ -53,25 +47,13 @@ public class MainDashboard extends JFrame {
     private final OrderPanel orderPanel;
     private final PaymentPanel paymentPanel;
     private final ReportPanel reportPanel;
-    private final LaundryDatabase database;
-    private final JLabel orderDashboardStatus = UIStyle.createLabel("");
-    private final DefaultTableModel recentOrders = new DefaultTableModel(
-            new Object[] {"Order No.", "Customer", "Service", "Status", "Total"}, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) { return false; }
-    };
     // These arrays use matching positions: each button opens the card with the same index.
     private final JButton[] navigationButtons;
     private final String[] cardNames;
 
     /** Builds the main window, its screens, and the navigation sidebar. */
     public MainDashboard() {
-        this(LaundryDatabase.localConfiguration());
-    }
-
-    public MainDashboard(LaundryDatabase database) {
         super("Laundry Service Management System");
-        this.database = database;
         UIStyle.installDefaults();
 
         // Ask before closing, rather than closing the window immediately.
@@ -98,31 +80,15 @@ public class MainDashboard extends JFrame {
         };
         navigationButtons = new JButton[cardNames.length];
 
-        customerPanel = new CustomerPanel(database);
-        servicePanel = new ServicePanel(database);
-        orderPanel = new OrderPanel(database);
-        paymentPanel = new PaymentPanel(database);
-        reportPanel = new ReportPanel(database);
+        customerPanel = new CustomerPanel();
+        servicePanel = new ServicePanel();
+        orderPanel = new OrderPanel();
+        paymentPanel = new PaymentPanel();
+        reportPanel = new ReportPanel();
 
-        orderPanel.setOrderSelectionListener((number, customer, service, weight, total, payment, date) -> {
-            paymentPanel.setSelectedOrderDetails(number, customer, service, weight, total, payment, date);
-            if (database != null) {
-                paymentPanel.showRecordedPayment(orderPanel.paymentFor(number));
-            }
-        });
+        orderPanel.setOrderSelectionListener(paymentPanel::setSelectedOrderDetails);
         orderPanel.setViewReceiptAction(() -> showCard(PAYMENTS));
-        paymentPanel.setPaymentConfirmedListener(number -> {
-            if (database == null) {
-                orderPanel.markOrderPaid(number);
-                return;
-            }
-            try {
-                orderPanel.loadOrders(number);
-            } catch (SQLException exception) {
-                JOptionPane.showMessageDialog(this, "Payment saved. Reopen Orders to reload the list.",
-                        "Payment", JOptionPane.WARNING_MESSAGE);
-            }
-        });
+        paymentPanel.setPaymentConfirmedListener(orderPanel::markOrderPaid);
 
         // Add every screen to the card panel using the same name as its navigation button.
         cardPanel.add(createDashboardPanel(), DASHBOARD);
@@ -232,27 +198,10 @@ public class MainDashboard extends JFrame {
                 "Payments", "Record payments and view receipts.", PAYMENTS));
         quickButtons.add(createDashboardAction(
                 "Reports", "View daily sales and order summaries.", REPORTS));
-        int shortcutsHeight = database == null ? 260 : 170;
-        quickButtons.setPreferredSize(new Dimension(780, shortcutsHeight));
-        quickButtons.setMaximumSize(new Dimension(Integer.MAX_VALUE, shortcutsHeight));
+        quickButtons.setPreferredSize(new Dimension(780, 260));
+        quickButtons.setMaximumSize(new Dimension(Integer.MAX_VALUE, 260));
         quickButtons.setAlignmentX(LEFT_ALIGNMENT);
         quickActions.add(quickButtons);
-        if (database != null) {
-            quickActions.add(Box.createVerticalStrut(20));
-            JLabel recentTitle = UIStyle.createLabel("Recent orders");
-            recentTitle.setAlignmentX(LEFT_ALIGNMENT);
-            quickActions.add(recentTitle);
-            orderDashboardStatus.setForeground(UIStyle.MUTED_TEXT);
-            orderDashboardStatus.setAlignmentX(LEFT_ALIGNMENT);
-            orderDashboardStatus.setVisible(false);
-            quickActions.add(orderDashboardStatus);
-            JTable table = new JTable(recentOrders);
-            UIStyle.styleTable(table);
-            JScrollPane recent = new JScrollPane(table);
-            recent.setAlignmentX(LEFT_ALIGNMENT);
-            recent.setPreferredSize(new Dimension(780, 180));
-            quickActions.add(recent);
-        }
         dashboard.add(quickActions, BorderLayout.CENTER);
         return dashboard;
     }
@@ -281,33 +230,6 @@ public class MainDashboard extends JFrame {
             boolean isActive = cardNames[i].equals(cardName);
             navigationButtons[i].setBackground(isActive ? UIStyle.ACCENT : UIStyle.SIDEBAR);
             navigationButtons[i].setForeground(Color.WHITE);
-        }
-        if (database != null) {
-            try {
-                switch (cardName) {
-                    case DASHBOARD -> loadRecentOrders();
-                    case CUSTOMERS -> customerPanel.loadCustomers();
-                    case SERVICES -> servicePanel.loadServices();
-                    case ORDERS -> orderPanel.loadDatabaseData();
-                    case REPORTS -> reportPanel.loadReport();
-                    default -> { }
-                }
-            } catch (SQLException exception) {
-                JOptionPane.showMessageDialog(cardPanel,
-                        "Could not load " + cardName + " from MariaDB. Check XAMPP and your connection settings.\n"
-                                + exception.getMessage(), "Database", JOptionPane.ERROR_MESSAGE);
-            }
-        }
-    }
-
-    private void loadRecentOrders() throws SQLException {
-        var orders = database.recentOrders();
-        orderDashboardStatus.setText("Add a customer and a service, then create your first order.");
-        orderDashboardStatus.setVisible(orders.isEmpty());
-        recentOrders.setRowCount(0);
-        for (var order : orders) {
-            recentOrders.addRow(new Object[] {order.number(), order.customer(), order.service(),
-                OrderPanel.displayStatus(order.status()), order.total().toPlainString()});
         }
     }
 

@@ -1,10 +1,6 @@
 package gui;
 
 import java.awt.BorderLayout;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.sql.SQLException;
-import laundry.db.LaundryDatabase;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
@@ -39,8 +35,7 @@ public class PaymentPanel extends JPanel {
     private final JLabel changeLabel;
     private final JTextArea receiptArea;
     private String selectedOrderNo;
-    private BigDecimal selectedTotal = BigDecimal.ZERO;
-    private final LaundryDatabase database;
+    private double selectedTotal;
     private String selectedPaymentStatus;
     private boolean selectedOrderValid;
     private PaymentConfirmedListener paymentConfirmedListener;
@@ -49,16 +44,11 @@ public class PaymentPanel extends JPanel {
      * This constructor creates the payment details, form, and receipt area.
      */
     public PaymentPanel() {
-        this(null);
-    }
-
-    public PaymentPanel(LaundryDatabase database) {
         super(new BorderLayout(0, 14));
         setBackground(UIStyle.BACKGROUND);
         setBorder(new EmptyBorder(28, 30, 26, 30));
 
         orderNoField = createReadOnlyField();
-        this.database = database;
         customerField = createReadOnlyField();
         serviceField = createReadOnlyField();
         weightField = createReadOnlyField();
@@ -194,12 +184,12 @@ public class PaymentPanel extends JPanel {
             return;
         }
         try {
-            BigDecimal amountPaid = new BigDecimal(text);
-            if (amountPaid.signum() < 0) {
+            double amountPaid = Double.parseDouble(text);
+            if (!Double.isFinite(amountPaid) || amountPaid < 0) {
                 changeLabel.setText("Enter a valid amount");
                 return;
             }
-            changeLabel.setText(formatCurrency(amountPaid.subtract(selectedTotal).max(BigDecimal.ZERO)));
+            changeLabel.setText(formatCurrency(Math.max(0, amountPaid - selectedTotal)));
         } catch (NumberFormatException exception) {
             changeLabel.setText("Enter a valid amount");
         }
@@ -230,20 +220,20 @@ public class PaymentPanel extends JPanel {
             return;
         }
         try {
-            BigDecimal amountPaid = new BigDecimal(amountText).setScale(2, RoundingMode.UNNECESSARY);
-            if (amountPaid.signum() < 0 || amountPaid.precision() > 16) {
+            double amountPaid = Double.parseDouble(amountText);
+            if (!Double.isFinite(amountPaid) || amountPaid < 0) {
                 showMessage("Enter a finite payment amount that is zero or higher.",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            if (amountPaid.compareTo(selectedTotal) < 0) {
+            if (amountPaid < selectedTotal) {
                 showMessage("The amount paid is less than the total charge.",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
             onConfirmPayment(selectedOrderNo, amountPaid);
-        } catch (NumberFormatException | ArithmeticException exception) {
-            showMessage("Enter a valid amount with up to two decimal places.",
+        } catch (NumberFormatException exception) {
+            showMessage("Enter a valid number for the amount paid.",
                     JOptionPane.WARNING_MESSAGE);
         }
     }
@@ -254,37 +244,17 @@ public class PaymentPanel extends JPanel {
      * @param orderNo the order number
      * @param amount the amount paid
      */
+    // TODO: connect to logic
     public void onConfirmPayment(String orderNo, double amount) {
-        onConfirmPayment(orderNo, BigDecimal.valueOf(amount));
-    }
-
-    private void onConfirmPayment(String orderNo, BigDecimal amount) {
-        if (database != null) {
-            try {
-                database.pay(orderNo, amount);
-            } catch (SQLException exception) {
-                showMessage("Could not confirm payment was saved. " + exception.getMessage(),
-                        JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-        }
-        showRecordedPayment(amount);
+        double change = amount - selectedTotal;
+        selectedPaymentStatus = "Paid";
+        paymentStatusField.setText(selectedPaymentStatus);
+        receiptArea.setText(createReceiptText(orderNo, amount, change));
         if (paymentConfirmedListener != null) {
             paymentConfirmedListener.onPaymentConfirmed(orderNo);
         }
         showMessage("Payment confirmed for order " + orderNo + ".",
                 JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    void showRecordedPayment(BigDecimal amount) {
-        if (amount == null) {
-            return;
-        }
-        BigDecimal change = amount.subtract(selectedTotal);
-        selectedPaymentStatus = "Paid";
-        paymentStatusField.setText(selectedPaymentStatus);
-        changeLabel.setText(formatCurrency(change));
-        receiptArea.setText(createReceiptText(selectedOrderNo, amount, change));
     }
 
     /**
@@ -295,7 +265,7 @@ public class PaymentPanel extends JPanel {
      * @param change the change, or zero before payment
      * @return the receipt text
      */
-    private String createReceiptText(String orderNo, BigDecimal amountPaid, BigDecimal change) {
+    private String createReceiptText(String orderNo, double amountPaid, double change) {
         StringBuilder receipt = new StringBuilder();
         receipt.append("       LAUNDRY SERVICE\n");
         receipt.append("         PAYMENT RECEIPT\n");
@@ -307,7 +277,7 @@ public class PaymentPanel extends JPanel {
         receipt.append("Date      : ").append(valueOrDash(dateField.getText())).append("\n");
         receipt.append("--------------------------------\n");
         receipt.append("Total     : ").append(formatCurrency(selectedTotal)).append("\n");
-        if (amountPaid != null) {
+        if (amountPaid > 0) {
             receipt.append("Paid      : ").append(formatCurrency(amountPaid)).append("\n");
             receipt.append("Change    : ").append(formatCurrency(change)).append("\n");
             receipt.append("Status    : PAID\n");
@@ -338,7 +308,7 @@ public class PaymentPanel extends JPanel {
      * @param amount the numeric amount
      * @return the formatted amount
      */
-    private String formatCurrency(BigDecimal amount) {
+    private String formatCurrency(double amount) {
         NumberFormat formatter = NumberFormat.getCurrencyInstance();
         return formatter.format(amount);
     }
@@ -367,23 +337,23 @@ public class PaymentPanel extends JPanel {
         paymentStatusField.setText(payment);
         dateField.setText(date);
         if (orderNo == null || orderNo.trim().isEmpty()) {
-            selectedTotal = BigDecimal.ZERO;
+            selectedTotal = 0.0;
         } else {
             try {
-                selectedTotal = new BigDecimal(total);
-                if (selectedTotal.signum() < 0) {
-                    throw new NumberFormatException("The total must be non-negative.");
+                selectedTotal = Double.parseDouble(total);
+                if (!Double.isFinite(selectedTotal) || selectedTotal < 0) {
+                    throw new NumberFormatException("The total must be finite and non-negative.");
                 }
                 selectedOrderValid = true;
             } catch (NumberFormatException exception) {
-                selectedTotal = BigDecimal.ZERO;
+                selectedTotal = 0.0;
                 showMessage("The selected order has an invalid total. Check its order details.",
                         JOptionPane.ERROR_MESSAGE);
             }
         }
         amountPaidField.setText("");
         updateChange();
-        receiptArea.setText(createReceiptText(orderNo, null, null));
+        receiptArea.setText(createReceiptText(orderNo, 0, 0));
     }
 
     /**
