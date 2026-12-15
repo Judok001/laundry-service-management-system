@@ -7,7 +7,7 @@
 ![Java](https://img.shields.io/badge/Java-17+-orange)
 ![GUI](https://img.shields.io/badge/GUI-Java%20Swing-blue)
 ![Database](https://img.shields.io/badge/Database-MariaDB%20(JDBC)-blue)
-![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
+![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
 
 Final project for **CS/IT OOPROG21** (Java Object-Oriented Programming)
 
@@ -17,14 +17,19 @@ Final project for **CS/IT OOPROG21** (Java Object-Oriented Programming)
 
 ## 📖 About
 
-Small laundry shops often track orders on paper, which leads to lost claim slips, wrong charges, and no record of daily sales. This system replaces that with a simple desktop app for shop staff and the owner/manager.
+The Laundry Service Management System is a Java Swing desktop application for managing a laundry shop's customers, services, orders, payments, and daily reports. It uses MariaDB so records are saved between app sessions and can also be inspected in phpMyAdmin.
 
-**The finished system will let staff:**
-- Register customers and manage service types and rates
-- Create orders with automatic charge computation (weight x rate, optional rush fee)
-- Track orders through **Received → Washing → Ready for Pickup → Released**
-- Record payments, compute change, and print receipts
-- View daily summaries and pending-order reports
+## ✅ What the Project Does
+
+- **Dashboard:** Navigate between the system's main sections.
+- **Customers:** Add, search, update, and remove customer records. Customers with order history are archived instead of hard-deleted, preserving historical records. Refresh reloads customer changes made directly in the database.
+- **Services:** Add, update, and delete laundry services and their per-kilogram rates. The starter services are Wash & Fold (₱70/kg), Dry Cleaning (₱90/kg), and Bedding (₱65/kg).
+- **Orders:** Create and search orders, filter by status, calculate charges from service rate and weight, and apply an optional 20% rush fee. The original rate and order details are retained for history.
+- **Order tracking:** Move orders through **Received → Washing → Ready for Pickup → Released**. An unpaid order can be cancelled only while it is Received; an order must be fully paid before it can be released.
+- **Payments and receipts:** Record full payment, calculate change, preview a receipt, and send it to the printer.
+- **Reports:** Generate a daily order summary showing received, completed, and pending orders, sales, and payments collected; also view open pending orders.
+- **Database:** Store customers, services, orders, and payments in MariaDB through JDBC.
+- **VS Code launch:** Build and run the desktop app from VS Code with F5.
 
 ---
 
@@ -32,28 +37,27 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 
 | Module | Status |
 |--------|--------|
-| Main dashboard | ✅ Done |
-| Customer management (add, search, update, delete) | ✅ MariaDB persistence |
-| Services | ✅ MariaDB persistence |
-| Orders and status workflow | ✅ MariaDB persistence |
-| Payments and receipts | ✅ MariaDB persistence |
-| Reports | ✅ Reads persisted orders |
-| MariaDB database (JDBC) | ✅ Connected |
+| Main dashboard and navigation | ✅ Complete |
+| Customer management | ✅ Complete; MariaDB-backed |
+| Service management | ✅ Complete; MariaDB-backed |
+| Orders and status workflow | ✅ Complete; MariaDB-backed |
+| Payments and printable receipts | ✅ Complete; MariaDB-backed |
+| Daily and pending-order reports | ✅ Complete |
+| MariaDB integration and schema | ✅ Complete |
+| VS Code build and F5 launch setup | ✅ Complete |
 
 > Customer, service, order, and payment records are stored in the `laundry_service` MariaDB database. Customers with order history are archived rather than permanently deleted, preserving those orders.
 
-### Done so far
-- Dashboard with welcome text and quick actions for Customers and Services
-- Customer, service, order, and payment screens backed by MariaDB using JDBC
-- Customer Refresh reloads changes made directly in phpMyAdmin; customer deletion archives customers with orders
-- Reports generated from persisted order data
-- Confirm-before-exit behavior from the Exit button and window close control
-- Shared styling through `UIStyle`
-- GUI sources compile successfully
+The project is considered complete for its current scope. The database protects order and payment history: linked customers are archived, and orders/payments cannot be permanently deleted through the normal workflow.
 
-### Next steps
-- [ ] Add further validation and workflow tests
-- [ ] Project documentation and AI Usage Declaration Form
+## 🔄 How the System Works
+
+1. **Start the database and app.** Start MariaDB in XAMPP, then run the project from VS Code with F5. The app connects to the `laundry_service` database using JDBC.
+2. **Load or manage shop data.** The customer and service screens read records from MariaDB. Changes made in the app are saved to the database; use **Refresh** in Customers to reload direct customer edits made in phpMyAdmin.
+3. **Create an order.** Select an active customer and a service, enter the laundry weight, and optionally choose rush service. The charge is calculated as `weight × service rate`; rush service adds 20%. The database stores the rate used for the order so later service-rate changes do not rewrite old charges.
+4. **Process the laundry.** Advance an order through Received, Washing, and Ready for Pickup. Only an unpaid Received order may be cancelled.
+5. **Take payment and release.** Select an order, enter the amount paid, and confirm. The system requires payment to cover the full charge, stores the payment, calculates change, and prepares a receipt that can be printed. A paid order can then be advanced to Released.
+6. **Review activity.** Choose a date in Reports to see that day's order counts, sales, collected payments, and still-open orders. Cancelled orders are excluded from the daily totals.
 
 ## 📅 Development Log
 
@@ -73,6 +77,13 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 - Updated customer contact-number validation to accept spaces and hyphens while requiring 7–15 digits.
 - Added customer validation test cases for formatted, short, long, and invalid contact numbers.
 - Updated README run instructions with the compile commands.
+
+### December 15, 2026 — Project completion
+- Connected customer, service, order, payment, and report screens to MariaDB using JDBC.
+- Added database rules to calculate order totals, enforce the order and payment workflow, and preserve historical records.
+- Added customer archiving for customers with orders and a customer Refresh action for database changes made in phpMyAdmin.
+- Added a VS Code build task and F5 launch configuration so the app can be started without manually entering compile and run commands.
+- Compiled the Java application and verified the VS Code launch configuration and build task.
 
 ---
 
@@ -127,19 +138,10 @@ laundry-service-management-system/
 ├── gui/            Swing screens (MainDashboard, CustomerPanel, UIStyle, ...)
 ├── database/       MariaDB JDBC repository
 ├── lib/            MariaDB Connector/J driver
-├── model/          (planned) Customer, ServiceType, LaundryOrder, Payment, OrderStatus
-├── service/        (planned) business logic, e.g. OrderManager
-├── exception/      (planned) custom exceptions
+├── laundry/        OOP customer model, service manager, and validation classes
 ├── schema.sql      MariaDB database schema
 └── README.md
 ```
-
-| Layer | Responsibility |
-|-------|----------------|
-| `gui` | Display only. Read input, call methods, show messages. |
-| `model` | Plain data classes with private fields, constructors, getters/setters. |
-| `service` | Rules and validation (status workflow, charge computation, ArrayList handling). |
-| `dao` | All SQL. Nothing else touches the database. |
 
 ---
 
@@ -150,16 +152,6 @@ laundry-service-management-system/
 | **Ladaga** | GUI design / Database | `gui/`, `schema.sql`, `dao/` |
 | **Ompad** | Functionality | `model/`, `service/`, `exception/` |
 | **Pogoy** | ERD / Documents | ERD, project documentation, AI declaration form |
-
-### Ompad's Current Functionality Task
-
-Start with customer management only. Services, orders, payments, reports, and database storage are later work.
-
-- Keep the dashboard's job simple: its navigation and **Open Customers** action should open the customer screen.
-- Put customer data and rules in a `Customer` model and a small `CustomerManager`; keep button listeners in `CustomerPanel` calling those methods.
-- Support adding, updating, deleting, and searching customers. Require a name, contact number, and address; keep customer IDs unique.
-- Test valid and empty input, updating and deleting the selected customer, and searching by name or contact number.
-- Use in-memory data for now. Customer records do not need to persist after the app closes in this phase.
 
 ---
 
