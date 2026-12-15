@@ -5,11 +5,13 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import database.LaundryRepository;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -31,7 +33,7 @@ import javax.swing.table.TableRowSorter;
 import javax.swing.border.EmptyBorder;
 
 /**
- * This panel displays sample orders and the controls for creating and tracking them.
+ * This panel displays persisted orders and controls for creating and tracking them.
  */
 public class OrderPanel extends JPanel {
     private static final long serialVersionUID = 1L;
@@ -40,8 +42,8 @@ public class OrderPanel extends JPanel {
         "Received", "Washing", "Ready for Pickup", "Released"
     };
 
-    private final JComboBox<String> customerCombo;
-    private final JComboBox<String> serviceCombo;
+    private final JComboBox<SelectionOption> customerCombo;
+    private final JComboBox<SelectionOption> serviceCombo;
     private final JTextField weightField;
     private final JCheckBox rushCheckBox;
     private final JLabel totalLabel;
@@ -54,32 +56,48 @@ public class OrderPanel extends JPanel {
     private final JButton advanceButton;
     private final JButton receiptButton;
     private final Map<String, Double> serviceRates;
-    private int nextOrderNumber;
+    private final LaundryRepository repository;
     private OrderSelectionListener orderSelectionListener;
     private Runnable viewReceiptAction;
     private Runnable dataChangedListener;
 
+    private static final class SelectionOption {
+        private final String code;
+        private final String name;
+
+        private SelectionOption(String code, String name) {
+            this.code = code;
+            this.name = name;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
     /**
-     * This constructor creates the order form, filters, actions, and demo table.
+     * This constructor creates the order form, filters, actions, and database table.
      */
-    public OrderPanel() {
+    public OrderPanel(LaundryRepository repository) throws SQLException {
         super(new BorderLayout(0, 12));
+        this.repository = repository;
         setBackground(UIStyle.BACKGROUND);
         setBorder(new EmptyBorder(24, 28, 22, 28));
         serviceRates = new HashMap<String, Double>();
 
-        customerCombo = new JComboBox<String>();
+        customerCombo = new JComboBox<SelectionOption>();
         customerCombo.setFont(UIStyle.BODY_FONT);
-        serviceCombo = new JComboBox<String>();
+        serviceCombo = new JComboBox<SelectionOption>();
         serviceCombo.setFont(UIStyle.BODY_FONT);
         weightField = UIStyle.createTextField(8);
         rushCheckBox = new JCheckBox("Rush service (+20%)");
         rushCheckBox.setOpaque(false);
-        totalLabel = UIStyle.createLabel("$0.00");
+        totalLabel = UIStyle.createLabel(formatCurrency(0));
         totalLabel.setFont(UIStyle.BOLD_FONT);
         totalLabel.setForeground(UIStyle.ACCENT_DARK);
         statusFilter = new JComboBox<String>(new String[] {
-            "All", "Received", "Washing", "Ready for Pickup", "Released"
+            "All", "Received", "Washing", "Ready for Pickup", "Released", "Cancelled"
         });
         searchField = UIStyle.createTextField(12);
 
@@ -104,7 +122,7 @@ public class OrderPanel extends JPanel {
         add(new JScrollPane(orderTable), BorderLayout.CENTER);
         add(createActionArea(), BorderLayout.SOUTH);
         connectActions();
-        loadDummyData();
+        reloadOrders();
         updateTotalCharge();
     }
 
@@ -282,36 +300,6 @@ public class OrderPanel extends JPanel {
     }
 
     /**
-     * This method loads the temporary sample order rows.
-     */
-    private void loadDummyData() {
-        serviceRates.clear();
-        serviceRates.put("Wash & Fold", Double.valueOf(45.0));
-        serviceRates.put("Dry Cleaning", Double.valueOf(90.0));
-        serviceRates.put("Bedding", Double.valueOf(65.0));
-        customerCombo.addItem("Ava Santos");
-        customerCombo.addItem("Noah Reyes");
-        customerCombo.addItem("Mia Cruz");
-        serviceCombo.addItem("Wash & Fold");
-        serviceCombo.addItem("Dry Cleaning");
-        serviceCombo.addItem("Bedding");
-        tableModel.setRowCount(0);
-        tableModel.addRow(new Object[] {
-            "O1001", "Ava Santos", "Wash & Fold", "2.0", "90.00",
-            "Received", "Unpaid", "2026-12-01"
-        });
-        tableModel.addRow(new Object[] {
-            "O1002", "Noah Reyes", "Dry Cleaning", "1.5", "135.00",
-            "Washing", "Unpaid", "2026-12-02"
-        });
-        tableModel.addRow(new Object[] {
-            "O1003", "Mia Cruz", "Bedding", "3.0", "195.00",
-            "Ready for Pickup", "Paid", "2026-12-03"
-        });
-        nextOrderNumber = 1004;
-    }
-
-    /**
      * This method updates the displayed charge when form values change.
      */
     private void updateTotalCharge() {
@@ -321,20 +309,25 @@ public class OrderPanel extends JPanel {
                 totalLabel.setText("Enter valid weight");
                 return;
             }
-            String service = (String) serviceCombo.getSelectedItem();
+            SelectionOption selectedService = (SelectionOption) serviceCombo.getSelectedItem();
+            String service = selectedService == null ? null : selectedService.name;
             double rate = getDisplayRate(service);
             double total = weight * rate;
             if (rushCheckBox.isSelected()) {
                 total = total * 1.20;
             }
-            totalLabel.setText(String.format("$%.2f", total));
+            totalLabel.setText(formatCurrency(total));
         } catch (NumberFormatException exception) {
-            totalLabel.setText("$0.00");
+            totalLabel.setText(formatCurrency(0));
         }
     }
 
+    private String formatCurrency(double amount) {
+        return String.format(java.util.Locale.US, "\u20B1%,.2f", amount);
+    }
+
     /**
-     * This method returns a temporary display rate for the sample services.
+     * This method returns the rate for a loaded service.
      *
      * @param service the selected service name
      * @return the sample rate per kilogram
@@ -351,10 +344,10 @@ public class OrderPanel extends JPanel {
      * This method validates the form and calls the create-order hook.
      */
     private void createOrderFromForm() {
-        String customer = (String) customerCombo.getSelectedItem();
-        String service = (String) serviceCombo.getSelectedItem();
+        SelectionOption customer = (SelectionOption) customerCombo.getSelectedItem();
+        SelectionOption service = (SelectionOption) serviceCombo.getSelectedItem();
         String weightText = weightField.getText().trim();
-        if (customer == null || service == null || customer.isEmpty() || service.isEmpty()) {
+        if (customer == null || service == null) {
             showMessage("Please select a customer and a service.",
                     JOptionPane.WARNING_MESSAGE);
             return;
@@ -365,13 +358,19 @@ public class OrderPanel extends JPanel {
             return;
         }
         try {
-            double weight = Double.parseDouble(weightText);
+            BigDecimal enteredWeight = new BigDecimal(weightText);
+            double weight = enteredWeight.doubleValue();
             if (!Double.isFinite(weight) || weight <= 0) {
                 showMessage("Enter a finite weight greater than zero.",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            onCreateOrder(customer, service, weight, rushCheckBox.isSelected());
+            if (enteredWeight.stripTrailingZeros().scale() > 3) {
+                showMessage("Weight can have at most three decimal places.",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            onCreateOrder(customer.code, service.code, weight, rushCheckBox.isSelected());
         } catch (NumberFormatException exception) {
             showMessage("Enter a valid number for the order weight.",
                     JOptionPane.WARNING_MESSAGE);
@@ -379,28 +378,25 @@ public class OrderPanel extends JPanel {
     }
 
     /**
-     * This method creates a temporary order row and marks the logic hook.
+     * This method saves an order and refreshes the table from the database.
      *
      * @param customerName the customer name
      * @param serviceName the service name
      * @param weight the weight in kilograms
      * @param isRush true when rush service is selected
      */
-    public void onCreateOrder(String customerName, String serviceName,
+    public void onCreateOrder(String customerCode, String serviceCode,
             double weight, boolean isRush) {
-        double total = weight * getDisplayRate(serviceName);
-        if (isRush) {
-            total = total * 1.20;
+        try {
+            String orderNo = repository.createOrder(
+                    customerCode, serviceCode, weight, isRush);
+            reloadOrders();
+            clearForm();
+            showMessage("Order " + orderNo + " created successfully.",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException exception) {
+            showDatabaseError("Could not save order", exception);
         }
-        String orderNo = String.format("O%d", nextOrderNumber++);
-        tableModel.addRow(new Object[] {
-            orderNo, customerName, serviceName, String.format("%.2f", weight),
-            String.format("%.2f", total), "Received", "Unpaid", LocalDate.now().toString()
-        });
-        clearForm();
-        notifyDataChanged();
-        showMessage("Order " + orderNo + " created successfully.",
-                JOptionPane.INFORMATION_MESSAGE);
     }
 
     /**
@@ -438,9 +434,17 @@ public class OrderPanel extends JPanel {
             showMessage("Only orders in Received status can be cancelled.", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        tableModel.removeRow(row);
-        notifyDataChanged();
-        showMessage("Order " + orderNo + " cancelled.", JOptionPane.INFORMATION_MESSAGE);
+        if ("Paid".equalsIgnoreCase(String.valueOf(tableModel.getValueAt(row, 6)))) {
+            showMessage("A paid order cannot be cancelled.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            repository.updateOrderStatus(orderNo, "Cancelled");
+            reloadOrders();
+            showMessage("Order " + orderNo + " cancelled.", JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException exception) {
+            showDatabaseError("Could not cancel order", exception);
+        }
     }
 
     /**
@@ -483,10 +487,15 @@ public class OrderPanel extends JPanel {
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
-        tableModel.setValueAt(ORDER_STATUSES[statusIndex + 1], row, 5);
-        notifyDataChanged();
-        showMessage("Order " + orderNo + " is now "
-                + ORDER_STATUSES[statusIndex + 1] + ".", JOptionPane.INFORMATION_MESSAGE);
+        String nextStatus = ORDER_STATUSES[statusIndex + 1];
+        try {
+            repository.updateOrderStatus(orderNo, nextStatus);
+            reloadOrders();
+            showMessage("Order " + orderNo + " is now "
+                    + nextStatus + ".", JOptionPane.INFORMATION_MESSAGE);
+        } catch (SQLException exception) {
+            showDatabaseError("Could not update order status", exception);
+        }
     }
 
     /**
@@ -530,16 +539,23 @@ public class OrderPanel extends JPanel {
         receiptButton.setEnabled(hasSelection);
         if (hasSelection && orderSelectionListener != null) {
             int row = orderTable.convertRowIndexToModel(selectedViewRow);
-            orderSelectionListener.onOrderSelected(
-                    String.valueOf(tableModel.getValueAt(row, 0)),
-                    String.valueOf(tableModel.getValueAt(row, 1)),
-                    String.valueOf(tableModel.getValueAt(row, 2)),
-                    String.valueOf(tableModel.getValueAt(row, 3)),
-                    String.valueOf(tableModel.getValueAt(row, 4)),
-                    String.valueOf(tableModel.getValueAt(row, 6)),
-                    String.valueOf(tableModel.getValueAt(row, 7)));
+            String orderNo = String.valueOf(tableModel.getValueAt(row, 0));
+            try {
+                Double amountPaid = repository.loadPaymentAmount(orderNo);
+                orderSelectionListener.onOrderSelected(
+                        orderNo,
+                        String.valueOf(tableModel.getValueAt(row, 1)),
+                        String.valueOf(tableModel.getValueAt(row, 2)),
+                        String.valueOf(tableModel.getValueAt(row, 3)),
+                        String.valueOf(tableModel.getValueAt(row, 4)),
+                        String.valueOf(tableModel.getValueAt(row, 6)),
+                        String.valueOf(tableModel.getValueAt(row, 7)),
+                        amountPaid == null ? "" : amountPaid.toString());
+            } catch (SQLException exception) {
+                showDatabaseError("Could not load payment details", exception);
+            }
         } else if (orderSelectionListener != null) {
-            orderSelectionListener.onOrderSelected("", "", "", "", "", "", "");
+            orderSelectionListener.onOrderSelected("", "", "", "", "", "", "", "");
         }
     }
 
@@ -590,14 +606,14 @@ public class OrderPanel extends JPanel {
     }
 
     /**
-     * This method changes the sample payment status for the given order.
+     * This method updates the displayed payment status after a payment is saved.
      *
      * @param orderNo the order number
      */
     public void markOrderPaid(String orderNo) {
         int row = findOrderModelRow(orderNo);
         if (row >= 0) {
-            tableModel.setValueAt("Paid", row, 6);
+            tableModel.setValueAt("PAID", row, 6);
             notifyDataChanged();
         }
     }
@@ -635,60 +651,60 @@ public class OrderPanel extends JPanel {
         }
     }
 
+    public void reloadOrders() throws SQLException {
+        List<Object[]> rows = repository.loadOrders();
+        tableModel.setRowCount(0);
+        for (Object[] row : rows) {
+            tableModel.addRow(row);
+        }
+        notifyDataChanged();
+        onOrderSelected();
+    }
+
+    private void showDatabaseError(String action, SQLException exception) {
+        showMessage(action + ": " + exception.getMessage(), JOptionPane.ERROR_MESSAGE);
+    }
+
     /**
      * This method replaces the customer names in the order form.
      *
      * @param customerNames the available customer names
      */
-    public void setCustomerList(String[] customerNames) {
+    public void setCustomerList(String[][] customerOptions) {
         customerCombo.removeAllItems();
-        if (customerNames != null) {
-            for (String name : customerNames) {
-                customerCombo.addItem(name);
+        if (customerOptions != null) {
+            for (String[] option : customerOptions) {
+                if (option != null && option.length >= 2) {
+                    customerCombo.addItem(new SelectionOption(option[0], option[1]));
+                }
             }
         }
         updateTotalCharge();
     }
 
-    /**
-     * This method replaces the service names in the order form.
-     *
-     * @param serviceNames the available service names
-     */
-    public void setServiceList(String[] serviceNames) {
-        serviceCombo.removeAllItems();
-        if (serviceNames != null) {
-            for (String name : serviceNames) {
-                serviceCombo.addItem(name);
-            }
-        }
-        updateTotalCharge();
-    }
-
-    /**
-     * This method replaces the service list and its per-kilogram rates.
-     *
-     * @param serviceNames the available service names
-     * @param ratesPerKg the matching service rates
-     */
-    public void setServiceList(String[] serviceNames, double[] ratesPerKg) {
-        if (serviceNames == null || ratesPerKg == null
-                || serviceNames.length != ratesPerKg.length) {
-            showMessage("Provide one rate for each service name.",
-                    JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        for (double rate : ratesPerKg) {
-            if (!Double.isFinite(rate) || rate < 0) {
-                showMessage("Service rates must be finite numbers that are zero or higher.",
-                        JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-        }
-        setServiceList(serviceNames);
+    public void setServiceList(String[][] serviceOptions) {
         serviceRates.clear();
-        for (int i = 0; i < serviceNames.length; i++) {
-            serviceRates.put(serviceNames[i], Double.valueOf(ratesPerKg[i]));
+        serviceCombo.removeAllItems();
+        if (serviceOptions != null) {
+            for (String[] option : serviceOptions) {
+                if (option == null || option.length < 3) {
+                    showMessage("Each service needs an ID, name, and rate.",
+                            JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                try {
+                    double rate = Double.parseDouble(option[2]);
+                    if (!Double.isFinite(rate) || rate <= 0) {
+                        throw new NumberFormatException();
+                    }
+                    serviceRates.put(option[1], Double.valueOf(rate));
+                    serviceCombo.addItem(new SelectionOption(option[0], option[1]));
+                } catch (NumberFormatException exception) {
+                    showMessage("A service has an invalid rate in the database.",
+                            JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+            }
         }
         updateTotalCharge();
     }
@@ -739,6 +755,7 @@ public class OrderPanel extends JPanel {
          * @param date the order date
          */
         void onOrderSelected(String orderNo, String customer, String service,
-                String weight, String total, String payment, String date);
+                String weight, String total, String payment, String date,
+                String amountPaid);
     }
 }

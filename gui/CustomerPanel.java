@@ -3,8 +3,8 @@ package gui;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
-import java.util.ArrayList;
-import java.util.List;
+import java.sql.SQLException;
+import database.LaundryRepository;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
@@ -16,7 +16,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.border.EmptyBorder;
 
-/** Customer records maintained in memory for the lifetime of the application. */
+/** Customer records loaded from and saved to the database. */
 public class CustomerPanel extends JPanel {
     private static final long serialVersionUID = 1L;
     private final JTextField idField = UIStyle.createTextField(12);
@@ -26,11 +26,12 @@ public class CustomerPanel extends JPanel {
     private final JTextField searchField = UIStyle.createTextField(16);
     private final DefaultTableModel model;
     private final JTable table;
-    private int nextId = 1;
+    private final LaundryRepository repository;
     private Runnable recordsChanged;
 
-    public CustomerPanel() {
+    public CustomerPanel(LaundryRepository repository) throws SQLException {
         super(new BorderLayout(0, 14));
+        this.repository = repository;
         setBackground(UIStyle.BACKGROUND);
         setBorder(new EmptyBorder(28, 30, 26, 30));
         idField.setEditable(false);
@@ -46,9 +47,7 @@ public class CustomerPanel extends JPanel {
         add(createTopArea(), BorderLayout.NORTH);
         add(new JScrollPane(table), BorderLayout.CENTER);
         add(createActionArea(), BorderLayout.SOUTH);
-        addCustomerRow("Ava Santos", "0917-555-0101", "Cebu City");
-        addCustomerRow("Noah Reyes", "0917-555-0102", "Mandaue");
-        addCustomerRow("Mia Cruz", "0917-555-0103", "Lapu-Lapu");
+        reloadCustomers();
     }
 
     private JPanel createTopArea() {
@@ -66,9 +65,11 @@ public class CustomerPanel extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0)); buttons.setOpaque(false);
         JButton add = UIStyle.createPrimaryButton("Add"), update = UIStyle.createButton("Update");
         JButton delete = UIStyle.createButton("Delete"), clear = UIStyle.createButton("Clear");
-        buttons.add(add); buttons.add(update); buttons.add(delete); buttons.add(clear);
+        JButton refresh = UIStyle.createButton("Refresh");
+        buttons.add(add); buttons.add(update); buttons.add(delete); buttons.add(clear); buttons.add(refresh);
         add.addActionListener(e -> addCustomer()); update.addActionListener(e -> updateCustomer());
         delete.addActionListener(e -> deleteCustomer()); clear.addActionListener(e -> clearForm());
+        refresh.addActionListener(e -> refreshCustomers());
         JPanel search = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0)); search.setOpaque(false);
         search.add(UIStyle.createLabel("Search")); search.add(searchField);
         JButton find = UIStyle.createButton("Search"); search.add(find);
@@ -79,33 +80,80 @@ public class CustomerPanel extends JPanel {
 
     private void addCustomer() {
         if (!validFields()) return;
-        addCustomerRow(nameField.getText().trim(), contactField.getText().trim(), addressField.getText().trim());
-        clearForm(); notifyRecordsChanged();
-    }
-
-    private void addCustomerRow(String name, String contact, String address) {
-        model.addRow(new Object[] {String.format("C%03d", nextId++), name, contact, address});
+        try {
+            repository.createCustomer(nameField.getText().trim(),
+                    contactField.getText().trim(), addressField.getText().trim());
+            reloadCustomers();
+            clearForm();
+            notifyRecordsChanged();
+        } catch (SQLException exception) {
+            showDatabaseError("Could not save customer", exception);
+        }
     }
 
     private void updateCustomer() {
         int row = table.getSelectedRow();
         if (row < 0) { message("Select a customer to update.", JOptionPane.WARNING_MESSAGE); return; }
         if (!validFields()) return;
-        model.setValueAt(nameField.getText().trim(), row, 1); model.setValueAt(contactField.getText().trim(), row, 2);
-        model.setValueAt(addressField.getText().trim(), row, 3); clearForm(); notifyRecordsChanged();
+        try {
+            repository.updateCustomer(String.valueOf(model.getValueAt(row, 0)),
+                    nameField.getText().trim(), contactField.getText().trim(),
+                    addressField.getText().trim());
+            reloadCustomers();
+            clearForm();
+            notifyRecordsChanged();
+        } catch (SQLException exception) {
+            showDatabaseError("Could not update customer", exception);
+        }
     }
 
     private void deleteCustomer() {
         int row = table.getSelectedRow();
         if (row < 0) { message("Select a customer to delete.", JOptionPane.WARNING_MESSAGE); return; }
-        int answer = JOptionPane.showConfirmDialog(this, "Delete " + model.getValueAt(row, 1) + "?", "Delete Customer", JOptionPane.YES_NO_OPTION);
-        if (answer == JOptionPane.YES_OPTION) { model.removeRow(row); clearForm(); notifyRecordsChanged(); }
+        int answer = JOptionPane.showConfirmDialog(this,
+                "Remove " + model.getValueAt(row, 1)
+                        + "? Customers with orders will be archived to preserve order history.",
+                "Delete Customer", JOptionPane.YES_NO_OPTION);
+        if (answer == JOptionPane.YES_OPTION) {
+            try {
+                boolean archived = repository.deleteCustomer(String.valueOf(model.getValueAt(row, 0)));
+                reloadCustomers();
+                clearForm();
+                notifyRecordsChanged();
+                message(archived
+                                ? "Customer archived. Their order history has been preserved."
+                                : "Customer deleted from the database.",
+                        JOptionPane.INFORMATION_MESSAGE);
+            } catch (SQLException exception) {
+                showDatabaseError("Could not delete customer", exception);
+            }
+        }
+    }
+
+    private void refreshCustomers() {
+        try {
+            reloadCustomers();
+            clearForm();
+            notifyRecordsChanged();
+        } catch (SQLException exception) {
+            showDatabaseError("Could not refresh customers", exception);
+        }
     }
 
     private boolean validFields() {
         String name = nameField.getText().trim(), contact = contactField.getText().trim(), address = addressField.getText().trim();
         if (name.isEmpty() || contact.isEmpty() || address.isEmpty()) { message("Name, contact number, and address are required.", JOptionPane.WARNING_MESSAGE); return false; }
-        if (!contact.matches("\\+?[0-9\\s-]{7,15}")) { message("Enter a valid contact number (7–15 digits).", JOptionPane.WARNING_MESSAGE); return false; }
+        if (!contact.matches("\\+?[0-9 -]+")) {
+            message("Enter a valid contact number using digits, spaces, and hyphens.",
+                    JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        int digitCount = contact.replaceAll("[^0-9]", "").length();
+        if (digitCount < 7 || digitCount > 15) {
+            message("Enter a valid contact number (7–15 digits).",
+                    JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
         return true;
     }
 
@@ -130,11 +178,25 @@ public class CustomerPanel extends JPanel {
 
     private void clearForm() { table.clearSelection(); idField.setText(""); nameField.setText(""); contactField.setText(""); addressField.setText(""); }
     private void message(String text, int type) { JOptionPane.showMessageDialog(this, text, "Customers", type); }
+    private void showDatabaseError(String action, SQLException exception) {
+        message(action + ": " + exception.getMessage(), JOptionPane.ERROR_MESSAGE);
+    }
+
+    private void reloadCustomers() throws SQLException {
+        model.setRowCount(0);
+        for (Object[] row : repository.loadCustomers()) {
+            model.addRow(row);
+        }
+    }
+
     public void setRecordsChangedListener(Runnable listener) { recordsChanged = listener; }
     private void notifyRecordsChanged() { if (recordsChanged != null) recordsChanged.run(); }
-    public String[] getCustomerNames() {
-        List<String> names = new ArrayList<>();
-        for (int i = 0; i < model.getRowCount(); i++) names.add(String.valueOf(model.getValueAt(i, 1)));
-        return names.toArray(new String[0]);
+    public String[][] getCustomerOptions() {
+        String[][] options = new String[model.getRowCount()][2];
+        for (int i = 0; i < model.getRowCount(); i++) {
+            options[i][0] = String.valueOf(model.getValueAt(i, 0));
+            options[i][1] = String.valueOf(model.getValueAt(i, 1));
+        }
+        return options;
     }
 }

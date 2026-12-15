@@ -140,6 +140,7 @@ public class ReportPanel extends JPanel {
         double sales = 0, collected = 0;
         for (Object[] row : orderRows) {
             if (row.length < 8 || !date.equals(String.valueOf(row[7]))) continue;
+            if ("Cancelled".equals(String.valueOf(row[5]))) continue;
             count++;
             String status = String.valueOf(row[5]);
             double total = parseAmount(row[4]);
@@ -153,7 +154,9 @@ public class ReportPanel extends JPanel {
                 + "Orders received: " + count + "\n"
                 + "Orders completed: " + completed + "\n"
                 + "Orders pending: " + pending + "\n"
-                + String.format("Total sales: $%.2f\nPayments collected: $%.2f", sales, collected));
+                + String.format(java.util.Locale.US,
+                        "Total sales: \u20B1%,.2f\nPayments collected: \u20B1%,.2f",
+                        sales, collected));
     }
 
     /**
@@ -176,7 +179,8 @@ public class ReportPanel extends JPanel {
         Object[][] pending = new Object[orderRows.length][4];
         int count = 0;
         for (Object[] row : orderRows) {
-            if (row.length >= 6 && !"Released".equals(String.valueOf(row[5]))) {
+            if (row.length >= 6 && !"Released".equals(String.valueOf(row[5]))
+                    && !"Cancelled".equals(String.valueOf(row[5]))) {
                 pending[count++] = new Object[] {row[0], row[1], row[2], row[5]};
             }
         }

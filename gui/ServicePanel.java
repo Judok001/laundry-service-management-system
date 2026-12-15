@@ -3,8 +3,8 @@ package gui;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
-import java.util.ArrayList;
-import java.util.List;
+import java.sql.SQLException;
+import database.LaundryRepository;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
@@ -16,7 +16,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.border.EmptyBorder;
 
-/** Laundry service and rate maintenance, held in memory while the application runs. */
+/** Laundry service and rate maintenance backed by the database. */
 public class ServicePanel extends JPanel {
     private static final long serialVersionUID = 1L;
     private final JTextField idField = UIStyle.createTextField(12);
@@ -24,11 +24,12 @@ public class ServicePanel extends JPanel {
     private final JTextField rateField = UIStyle.createTextField(12);
     private final DefaultTableModel model;
     private final JTable table;
-    private int nextId = 1;
+    private final LaundryRepository repository;
     private Runnable recordsChanged;
 
-    public ServicePanel() {
+    public ServicePanel(LaundryRepository repository) throws SQLException {
         super(new BorderLayout(0, 14)); setBackground(UIStyle.BACKGROUND);
+        this.repository = repository;
         setBorder(new EmptyBorder(28, 30, 26, 30));
         idField.setEditable(false); idField.setBackground(new java.awt.Color(238, 242, 244));
         model = new DefaultTableModel(new Object[] {"Service ID", "Service Name", "Rate per Kg"}, 0) {
@@ -38,7 +39,7 @@ public class ServicePanel extends JPanel {
         table = new JTable(model); UIStyle.styleTable(table); table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) loadSelection(); });
         add(createTopArea(), BorderLayout.NORTH); add(new JScrollPane(table), BorderLayout.CENTER); add(createActionArea(), BorderLayout.SOUTH);
-        addServiceRow("Wash & Fold", 45.00); addServiceRow("Dry Cleaning", 90.00); addServiceRow("Bedding", 65.00);
+        reloadServices();
     }
 
     private JPanel createTopArea() {
@@ -58,25 +59,88 @@ public class ServicePanel extends JPanel {
         delete.addActionListener(e -> deleteService()); clear.addActionListener(e -> clearForm()); return area;
     }
 
-    private void addService() { Double rate = readRate(); if (rate == null) return; String name = nameField.getText().trim(); if (name.isEmpty()) { message("Service name is required.", JOptionPane.WARNING_MESSAGE); return; }
-        if (containsName(name, -1)) { message("A service with that name already exists.", JOptionPane.WARNING_MESSAGE); return; }
-        addServiceRow(name, rate); clearForm(); notifyRecordsChanged(); }
-    private void addServiceRow(String name, double rate) { model.addRow(new Object[] {String.format("S%03d", nextId++), name, String.format("%.2f", rate)}); }
-    private void updateService() { int row = table.getSelectedRow(); if (row < 0) { message("Select a service to update.", JOptionPane.WARNING_MESSAGE); return; }
-        Double rate = readRate(); if (rate == null) return; String name = nameField.getText().trim(); if (name.isEmpty()) { message("Service name is required.", JOptionPane.WARNING_MESSAGE); return; }
-        if (containsName(name, row)) { message("A service with that name already exists.", JOptionPane.WARNING_MESSAGE); return; }
-        model.setValueAt(name, row, 1); model.setValueAt(String.format("%.2f", rate), row, 2); clearForm(); notifyRecordsChanged(); }
-    private void deleteService() { int row = table.getSelectedRow(); if (row < 0) { message("Select a service to delete.", JOptionPane.WARNING_MESSAGE); return; }
+    private void addService() {
+        Double rate = readRate();
+        if (rate == null) return;
+        String name = nameField.getText().trim();
+        if (name.isEmpty()) { message("Service name is required.", JOptionPane.WARNING_MESSAGE); return; }
+        try {
+            repository.createService(name, rate.doubleValue());
+            reloadServices();
+            clearForm();
+            notifyRecordsChanged();
+        } catch (SQLException exception) {
+            showDatabaseError("Could not save service", exception);
+        }
+    }
+
+    private void updateService() {
+        int row = table.getSelectedRow();
+        if (row < 0) { message("Select a service to update.", JOptionPane.WARNING_MESSAGE); return; }
+        Double rate = readRate();
+        if (rate == null) return;
+        String name = nameField.getText().trim();
+        if (name.isEmpty()) { message("Service name is required.", JOptionPane.WARNING_MESSAGE); return; }
+        try {
+            repository.updateService(String.valueOf(model.getValueAt(row, 0)),
+                    name, rate.doubleValue());
+            reloadServices();
+            clearForm();
+            notifyRecordsChanged();
+        } catch (SQLException exception) {
+            showDatabaseError("Could not update service", exception);
+        }
+    }
+
+    private void deleteService() {
+        int row = table.getSelectedRow();
+        if (row < 0) { message("Select a service to delete.", JOptionPane.WARNING_MESSAGE); return; }
         int answer = JOptionPane.showConfirmDialog(this, "Delete " + model.getValueAt(row, 1) + "?", "Delete Service", JOptionPane.YES_NO_OPTION);
-        if (answer == JOptionPane.YES_OPTION) { model.removeRow(row); clearForm(); notifyRecordsChanged(); } }
-    private Double readRate() { try { double value = Double.parseDouble(rateField.getText().trim()); if (!Double.isFinite(value) || value < 0) throw new NumberFormatException(); return value; }
-        catch (NumberFormatException e) { message("Enter a valid rate of zero or more.", JOptionPane.WARNING_MESSAGE); return null; } }
-    private boolean containsName(String name, int exceptRow) { for (int i=0;i<model.getRowCount();i++) if (i != exceptRow && name.equalsIgnoreCase(String.valueOf(model.getValueAt(i,1)).trim())) return true; return false; }
+        if (answer == JOptionPane.YES_OPTION) {
+            try {
+                repository.deleteService(String.valueOf(model.getValueAt(row, 0)));
+                reloadServices();
+                clearForm();
+                notifyRecordsChanged();
+            } catch (SQLException exception) {
+                showDatabaseError("Could not delete service", exception);
+            }
+        }
+    }
+
+    private Double readRate() {
+        try {
+            double value = Double.parseDouble(rateField.getText().trim());
+            if (!Double.isFinite(value) || value <= 0) throw new NumberFormatException();
+            return Double.valueOf(value);
+        } catch (NumberFormatException exception) {
+            message("Enter a valid rate greater than zero.", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+    }
+
+    private void reloadServices() throws SQLException {
+        model.setRowCount(0);
+        for (Object[] row : repository.loadServices()) {
+            model.addRow(row);
+        }
+    }
+
+    private void showDatabaseError(String action, SQLException exception) {
+        message(action + ": " + exception.getMessage(), JOptionPane.ERROR_MESSAGE);
+    }
     private void loadSelection() { int row=table.getSelectedRow(); if(row<0)return; idField.setText(String.valueOf(model.getValueAt(row,0))); nameField.setText(String.valueOf(model.getValueAt(row,1))); rateField.setText(String.valueOf(model.getValueAt(row,2))); }
     private void clearForm() { table.clearSelection(); idField.setText(""); nameField.setText(""); rateField.setText(""); }
     private void message(String text,int type) { JOptionPane.showMessageDialog(this,text,"Services",type); }
     public void setRecordsChangedListener(Runnable listener) { recordsChanged=listener; }
     private void notifyRecordsChanged() { if(recordsChanged!=null)recordsChanged.run(); }
-    public String[] getServiceNames() { List<String> names=new ArrayList<>(); for(int i=0;i<model.getRowCount();i++)names.add(String.valueOf(model.getValueAt(i,1))); return names.toArray(new String[0]); }
-    public double[] getRates() { double[] rates=new double[model.getRowCount()]; for(int i=0;i<rates.length;i++)rates[i]=Double.parseDouble(String.valueOf(model.getValueAt(i,2))); return rates; }
+    public String[][] getServiceOptions() {
+        String[][] options = new String[model.getRowCount()][3];
+        for (int i = 0; i < model.getRowCount(); i++) {
+            for (int column = 0; column < 3; column++) {
+                options[i][column] = String.valueOf(model.getValueAt(i, column));
+            }
+        }
+        return options;
+    }
 }

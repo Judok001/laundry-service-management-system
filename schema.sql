@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS customers (
     full_name VARCHAR(150) NOT NULL,
     contact_number VARCHAR(30) NOT NULL,
     address VARCHAR(255) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
     INDEX idx_customers_name (full_name),
     CONSTRAINT chk_customers_name CHECK (CHAR_LENGTH(TRIM(full_name)) > 0),
     CONSTRAINT chk_customers_address CHECK (CHAR_LENGTH(TRIM(address)) > 0),
@@ -18,6 +19,9 @@ CREATE TABLE IF NOT EXISTS customers (
     )
 ) ENGINE = InnoDB;
 
+ALTER TABLE customers
+    ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1;
+
 CREATE TABLE IF NOT EXISTS services (
     service_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     service_name VARCHAR(100) NOT NULL,
@@ -26,6 +30,11 @@ CREATE TABLE IF NOT EXISTS services (
     CONSTRAINT chk_services_name CHECK (CHAR_LENGTH(TRIM(service_name)) > 0),
     CONSTRAINT chk_services_rate CHECK (rate_per_kg > 0)
 ) ENGINE = InnoDB;
+
+INSERT IGNORE INTO services (service_name, rate_per_kg) VALUES
+    ('Wash & Fold', 70.00),
+    ('Dry Cleaning', 90.00),
+    ('Bedding', 65.00);
 
 CREATE TABLE IF NOT EXISTS laundry_orders (
     order_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

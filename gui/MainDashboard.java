@@ -9,6 +9,8 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.sql.SQLException;
+import database.LaundryRepository;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -29,7 +31,17 @@ public class MainDashboard extends JFrame {
 
     public static void main(String[] args) {
         // Swing windows should be created on Swing's event thread.
-        SwingUtilities.invokeLater(() -> new MainDashboard().setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            try {
+                new MainDashboard().setVisible(true);
+            } catch (SQLException exception) {
+                JOptionPane.showMessageDialog(null,
+                        "Could not connect to the laundry database: "
+                                + exception.getMessage()
+                                + "\nCheck that MariaDB is running and the schema is imported.",
+                        "Database Connection Error", JOptionPane.ERROR_MESSAGE);
+            }
+        });
     }
 
     private static final String DASHBOARD = "Dashboard";
@@ -47,14 +59,16 @@ public class MainDashboard extends JFrame {
     private final OrderPanel orderPanel;
     private final PaymentPanel paymentPanel;
     private final ReportPanel reportPanel;
+    private final LaundryRepository repository;
     // These arrays use matching positions: each button opens the card with the same index.
     private final JButton[] navigationButtons;
     private final String[] cardNames;
 
     /** Builds the main window, its screens, and the navigation sidebar. */
-    public MainDashboard() {
+    public MainDashboard() throws SQLException {
         super("Laundry Service Management System");
         UIStyle.installDefaults();
+        repository = new LaundryRepository();
 
         // Ask before closing, rather than closing the window immediately.
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -80,18 +94,22 @@ public class MainDashboard extends JFrame {
         };
         navigationButtons = new JButton[cardNames.length];
 
-        customerPanel = new CustomerPanel();
-        servicePanel = new ServicePanel();
-        orderPanel = new OrderPanel();
+        customerPanel = new CustomerPanel(repository);
+        servicePanel = new ServicePanel(repository);
+        orderPanel = new OrderPanel(repository);
         paymentPanel = new PaymentPanel();
         reportPanel = new ReportPanel();
 
         orderPanel.setOrderSelectionListener(paymentPanel::setSelectedOrderDetails);
         orderPanel.setViewReceiptAction(() -> showCard(PAYMENTS));
-        paymentPanel.setPaymentConfirmedListener(orderPanel::markOrderPaid);
-        customerPanel.setRecordsChangedListener(() -> orderPanel.setCustomerList(customerPanel.getCustomerNames()));
-        servicePanel.setRecordsChangedListener(() -> orderPanel.setServiceList(
-                servicePanel.getServiceNames(), servicePanel.getRates()));
+        paymentPanel.setPaymentConfirmedListener((orderNo, amount) -> {
+            repository.recordPayment(orderNo, amount);
+            orderPanel.markOrderPaid(orderNo);
+        });
+        customerPanel.setRecordsChangedListener(() -> orderPanel.setCustomerList(customerPanel.getCustomerOptions()));
+        servicePanel.setRecordsChangedListener(() -> orderPanel.setServiceList(servicePanel.getServiceOptions()));
+        orderPanel.setCustomerList(customerPanel.getCustomerOptions());
+        orderPanel.setServiceList(servicePanel.getServiceOptions());
         reportPanel.setOrderRows(orderPanel.getReportRows());
         orderPanel.setDataChangedListener(() -> reportPanel.setOrderRows(orderPanel.getReportRows()));
 

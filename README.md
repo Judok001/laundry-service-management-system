@@ -6,7 +6,7 @@
 
 ![Java](https://img.shields.io/badge/Java-17+-orange)
 ![GUI](https://img.shields.io/badge/GUI-Java%20Swing-blue)
-![Database](https://img.shields.io/badge/Database-MySQL%20(planned)-lightgrey)
+![Database](https://img.shields.io/badge/Database-MariaDB%20(JDBC)-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-yellow)
 
 Final project for **CS/IT OOPROG21** (Java Object-Oriented Programming)
@@ -33,31 +33,26 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 | Module | Status |
 |--------|--------|
 | Main dashboard | ✅ Done |
-| Customer management (add, search, update, delete) | ✅ Done (sample data only) |
-| Services | ✅ GUI only (sample data) |
-| Orders and status workflow | ✅ GUI only (sample data) |
-| Payments and receipts | ✅ GUI only (sample data) |
-| Reports | ✅ GUI only (sample data) |
-| MySQL database (persistence) | ⏳ Planned |
+| Customer management (add, search, update, delete) | ✅ MariaDB persistence |
+| Services | ✅ MariaDB persistence |
+| Orders and status workflow | ✅ MariaDB persistence |
+| Payments and receipts | ✅ MariaDB persistence |
+| Reports | ✅ Reads persisted orders |
+| MariaDB database (JDBC) | ✅ Connected |
 
-> ⚠️ Customer records are stored in memory only and are lost when the app closes. Database support is not built yet.
+> Customer, service, order, and payment records are stored in the `laundry_service` MariaDB database. Customers with order history are archived rather than permanently deleted, preserving those orders.
 
 ### Done so far
 - Dashboard with welcome text and quick actions for Customers and Services
-- Customer screen with sample records and add, search, update, delete actions
-- Services screen with a sample table and disabled action placeholders
-- Orders, Payments, and Reports panels available from the sidebar and dashboard
+- Customer, service, order, and payment screens backed by MariaDB using JDBC
+- Customer Refresh reloads changes made directly in phpMyAdmin; customer deletion archives customers with orders
+- Reports generated from persisted order data
 - Confirm-before-exit behavior from the Exit button and window close control
 - Shared styling through `UIStyle`
 - GUI sources compile successfully
 
 ### Next steps
-- [ ] Model classes (`Customer`, `ServiceType`, `LaundryOrder`, `Payment`, `OrderStatus`)
-- [ ] Custom exceptions and validation logic
-- [ ] `schema.sql` and database connection (JDBC)
-- [ ] Save customer records so they persist after closing
-- [ ] Services logic and persistence
-- [ ] Orders, Payments, Reports panels
+- [ ] Add further validation and workflow tests
 - [ ] Project documentation and AI Usage Declaration Form
 
 ## 📅 Development Log
@@ -73,6 +68,12 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 - Simplified the dashboard code and added comments to explain screen navigation.
 - Compiled all Java GUI sources successfully.
 
+### December 11, 2026
+- Removed the temporary admin login and password setup; the dashboard opens directly.
+- Updated customer contact-number validation to accept spaces and hyphens while requiring 7–15 digits.
+- Added customer validation test cases for formatted, short, long, and invalid contact numbers.
+- Updated README run instructions with the compile commands.
+
 ---
 
 ## 🛠 Tech Stack
@@ -81,7 +82,7 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
 |------|------------|
 | Language | Java 17+ |
 | GUI | Java Swing |
-| Database | MySQL via XAMPP and JDBC (planned) |
+| Database | MariaDB via XAMPP and JDBC |
 | Version control | Git and GitHub |
 
 ---
@@ -93,12 +94,29 @@ Small laundry shops often track orders on paper, which leads to lost claim slips
    ```bash
    git clone https://github.com/Judok001/laundry-service-management-system.git
    ```
-3. Open the folder in your IDE (VS Code, IntelliJ, or NetBeans).
-4. Run `gui/MainDashboard.java`.
+3. Open the repository root folder in VS Code (the folder containing `schema.sql`).
+4. Start MySQL/MariaDB in XAMPP and import `schema.sql` into phpMyAdmin if you have not already.
+   The schema seeds the default laundry services, including Wash & Fold at ₱70/kg.
+5. Install the **Extension Pack for Java** in VS Code if it is not already installed.
+6. Open **Run and Debug** (`Ctrl+Shift+D`), select **Run Laundry Service Management System**,
+   and press **F5**. VS Code builds the app and includes the MariaDB JDBC driver automatically.
 
-No database is needed for the current version.
+The default database connection is `jdbc:mariadb://127.0.0.1:3306/laundry_service` with user
+`root` and a blank password. If your MariaDB credentials differ, set them in the VS Code
+process environment before opening the project:
+   ```powershell
+   $env:LAUNDRY_DB_USER = "root"
+   $env:LAUNDRY_DB_PASSWORD = "your-password"
+   ```
 
-*(Once the database is added: start Apache and MySQL in XAMPP, import `schema.sql` in phpMyAdmin, and add the MySQL Connector/J `.jar` to the project libraries.)*
+Alternatively, compile and start the GUI from PowerShell:
+   ```powershell
+   javac -cp ".;lib\mariadb-java-client-3.5.3.jar" -d out gui\*.java database\*.java
+   java -cp "out;lib\mariadb-java-client-3.5.3.jar" gui.MainDashboard
+   ```
+
+The application loads records from `laundry_service` and saves changes as you make them.
+Use **Refresh** in Customers after making direct database changes in phpMyAdmin.
 
 ---
 
@@ -107,10 +125,12 @@ No database is needed for the current version.
 ```
 laundry-service-management-system/
 ├── gui/            Swing screens (MainDashboard, CustomerPanel, UIStyle, ...)
+├── database/       MariaDB JDBC repository
+├── lib/            MariaDB Connector/J driver
 ├── model/          (planned) Customer, ServiceType, LaundryOrder, Payment, OrderStatus
 ├── service/        (planned) business logic, e.g. OrderManager
-├── dao/            (planned) database classes using JDBC
 ├── exception/      (planned) custom exceptions
+├── schema.sql      MariaDB database schema
 └── README.md
 ```
 

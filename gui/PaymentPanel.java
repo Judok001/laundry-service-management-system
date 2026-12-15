@@ -5,10 +5,9 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.awt.print.PrinterException;
-import java.util.HashMap;
-import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -38,7 +37,6 @@ public class PaymentPanel extends JPanel {
     private final JLabel changeLabel;
     private final JTextArea receiptArea;
     private final JButton printReceiptButton;
-    private final Map<String, Double> paymentsByOrder = new HashMap<String, Double>();
     private String selectedOrderNo;
     private double selectedTotal;
     private String selectedPaymentStatus;
@@ -63,7 +61,7 @@ public class PaymentPanel extends JPanel {
         amountPaidField = UIStyle.createTextField(12);
         printReceiptButton = UIStyle.createButton("Print Receipt");
         printReceiptButton.setEnabled(false);
-        changeLabel = UIStyle.createLabel("$0.00");
+        changeLabel = UIStyle.createLabel(formatCurrency(0));
         changeLabel.setFont(UIStyle.BOLD_FONT);
         changeLabel.setForeground(UIStyle.ACCENT_DARK);
         receiptArea = new JTextArea();
@@ -76,7 +74,7 @@ public class PaymentPanel extends JPanel {
         add(createTopArea(), BorderLayout.NORTH);
         add(new JScrollPane(receiptArea), BorderLayout.CENTER);
         connectActions();
-        setSelectedOrderDetails("", "", "", "", "", "", "");
+        setSelectedOrderDetails("", "", "", "", "", "", "", "");
     }
 
     /**
@@ -191,12 +189,12 @@ public class PaymentPanel extends JPanel {
      */
     private void updateChange() {
         if (!selectedOrderValid) {
-            changeLabel.setText("$0.00");
+            changeLabel.setText(formatCurrency(0));
             return;
         }
         String text = amountPaidField.getText().trim();
         if (text.isEmpty()) {
-            changeLabel.setText("$0.00");
+            changeLabel.setText(formatCurrency(0));
             return;
         }
         try {
@@ -255,21 +253,29 @@ public class PaymentPanel extends JPanel {
     }
 
     /**
-     * This method records a demo payment and marks the logic hook.
+     * This method saves the payment through the configured database listener.
      *
      * @param orderNo the order number
      * @param amount the amount paid
      */
     public void onConfirmPayment(String orderNo, double amount) {
         double change = amount - selectedTotal;
+        if (paymentConfirmedListener == null) {
+            showMessage("Database payment handling is not configured.",
+                    JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        try {
+            paymentConfirmedListener.onPaymentConfirmed(orderNo, amount);
+        } catch (SQLException exception) {
+            showMessage("Could not save payment: " + exception.getMessage(),
+                    JOptionPane.ERROR_MESSAGE);
+            return;
+        }
         selectedPaymentStatus = "Paid";
-        paymentsByOrder.put(orderNo, Double.valueOf(amount));
         paymentStatusField.setText(selectedPaymentStatus);
         changeLabel.setText(formatCurrency(change));
         receiptArea.setText(createReceiptText(orderNo, amount, change));
-        if (paymentConfirmedListener != null) {
-            paymentConfirmedListener.onPaymentConfirmed(orderNo);
-        }
         showMessage("Payment confirmed for order " + orderNo + ".",
                 JOptionPane.INFORMATION_MESSAGE);
     }
@@ -326,7 +332,7 @@ public class PaymentPanel extends JPanel {
      * @return the formatted amount
      */
     private String formatCurrency(double amount) {
-        NumberFormat formatter = NumberFormat.getCurrencyInstance();
+        NumberFormat formatter = NumberFormat.getCurrencyInstance(new java.util.Locale("en", "PH"));
         return formatter.format(amount);
     }
 
@@ -340,9 +346,10 @@ public class PaymentPanel extends JPanel {
      * @param total the charge
      * @param payment the payment status
      * @param date the order date
+     * @param amountPaidText the recorded payment amount, if paid
      */
     public void setSelectedOrderDetails(String orderNo, String customer, String service,
-            String weight, String total, String payment, String date) {
+            String weight, String total, String payment, String date, String amountPaidText) {
         selectedOrderNo = orderNo;
         selectedPaymentStatus = payment;
         selectedOrderValid = false;
@@ -368,10 +375,18 @@ public class PaymentPanel extends JPanel {
                         JOptionPane.ERROR_MESSAGE);
             }
         }
-        amountPaidField.setText("");
         boolean hasOrder = orderNo != null && !orderNo.trim().isEmpty();
         printReceiptButton.setEnabled(hasOrder);
-        Double amountPaid = hasOrder ? paymentsByOrder.get(orderNo) : null;
+        Double amountPaid = null;
+        if (hasOrder && amountPaidText != null && !amountPaidText.trim().isEmpty()) {
+            try {
+                amountPaid = Double.valueOf(amountPaidText);
+            } catch (NumberFormatException exception) {
+                showMessage("The selected order has an invalid recorded payment.",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+        }
+        amountPaidField.setText(amountPaid == null ? "" : amountPaid.toString());
         if (amountPaid != null && selectedOrderValid) {
             double change = Math.max(0, amountPaid.doubleValue() - selectedTotal);
             changeLabel.setText(formatCurrency(change));
@@ -402,7 +417,7 @@ public class PaymentPanel extends JPanel {
     }
 
     /**
-     * This interface reports a successful payment to the order table.
+     * This interface saves a payment and then updates the order table.
      */
     public interface PaymentConfirmedListener {
 
@@ -411,6 +426,6 @@ public class PaymentPanel extends JPanel {
          *
          * @param orderNo the order number
          */
-        void onPaymentConfirmed(String orderNo);
+        void onPaymentConfirmed(String orderNo, double amount) throws SQLException;
     }
 }
